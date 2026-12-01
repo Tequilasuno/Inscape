@@ -1,0 +1,242 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Resend 魔方复刻原型 v2 — 纹理 + 整页光场</title>
+<style>
+  body { margin: 0; background: #000; overflow: hidden; }
+  #hud { position: fixed; left: 12px; bottom: 12px; color: #6e727a;
+         font: 12px/1.5 ui-monospace, monospace; user-select: none; }
+</style>
+</head>
+<body>
+<div id="hud">
+  v3：五种纹理面（镜面/亚光/网点/闪砂/斜纹）· 地面+背景承光 · 固定太阳光（方向光）<br>
+  按 D 切换确定性循环模式（导出视频用：末帧=首帧）
+</div>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.152.2/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ===== 场景 =====
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1000);
+camera.position.set(0, 0.6, 8);
+camera.lookAt(1.6, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(devicePixelRatio);
+renderer.useLegacyLights = false;                       // 物理光照：平方衰减，承光面才有"光池"而不是全屏均亮
+renderer.toneMapping = THREE.ACESFilmicToneMapping;     // 电影级高光滚降，防过曝死白
+renderer.toneMappingExposure = 1.0;
+document.body.appendChild(renderer.domElement);
+
+// 环境反射：纯金属没有漫反射，必须有环境可反——这是黑金属"可读"的关键
+// （低强度，只给金属面一层柔和的明暗渐变，不照亮画布）
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+// ===== 程序化纹理 =====
+function canvasTexture(draw, size = 256) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+// 网点：暗底 + 微亮圆点阵（粗糙度图同款，点处更糙）
+const dotsMap = canvasTexture((g, s) => {
+  g.fillStyle = '#222'; g.fillRect(0, 0, s, s);
+  g.fillStyle = '#3a3a3a';
+  const pitch = s / 12;
+  for (let r = 0; r < 12; r++) for (let c = 0; c < 12; c++) {
+    g.beginPath();
+    g.arc(c * pitch + pitch / 2, r * pitch + pitch / 2, pitch * 0.22, 0, 7);
+    g.fill();
+  }
+});
+const dotsRough = canvasTexture((g, s) => {
+  g.fillStyle = '#4d4d4d'; g.fillRect(0, 0, s, s);   // 基础 rough ~0.3
+  g.fillStyle = '#999';
+  const pitch = s / 12;
+  for (let r = 0; r < 12; r++) for (let c = 0; c < 12; c++) {
+    g.beginPath();
+    g.arc(c * pitch + pitch / 2, r * pitch + pitch / 2, pitch * 0.22, 0, 7);
+    g.fill();
+  }
+});
+
+// 闪砂：暗底 + 稀疏亮砂点（低粗糙 → 光扫过时 bloom 出星闪）
+const speckleMap = canvasTexture((g, s) => {
+  g.fillStyle = '#1e1e1e'; g.fillRect(0, 0, s, s);
+  let seed = 12345;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 420; i++) {
+    const v = 120 + Math.floor(rand() * 135);
+    g.fillStyle = `rgb(${v},${v},${v + 6})`;
+    g.fillRect(rand() * s, rand() * s, 1.6, 1.6);
+  }
+});
+
+// 斜纹拉丝：45° 细线粗糙度图 → 方向性反射
+const stripeRough = canvasTexture((g, s) => {
+  g.fillStyle = '#404040'; g.fillRect(0, 0, s, s);
+  g.strokeStyle = '#8c8c8c'; g.lineWidth = 1;
+  for (let i = -s; i < s * 2; i += 5) {
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i + s, s); g.stroke();
+  }
+});
+
+// ===== 五种材质变体（官网观察：镜面为主，纹理面做点缀） =====
+const variants = [
+  new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: 1, roughness: 0.11 }),          // 镜面
+  new THREE.MeshStandardMaterial({ color: 0x1c1c1c, metalness: 0.9, roughness: 0.45 }),        // 亚光
+  new THREE.MeshStandardMaterial({ map: dotsMap, roughnessMap: dotsRough, metalness: 0.95, roughness: 1 }),   // 网点
+  new THREE.MeshStandardMaterial({ map: speckleMap, metalness: 1, roughness: 0.18 }),          // 闪砂
+  new THREE.MeshStandardMaterial({ color: 0x242424, roughnessMap: stripeRough, metalness: 1, roughness: 1 }), // 斜纹
+];
+variants.forEach(v => { v.envMap = envTexture; v.envMapIntensity = 0.35; });
+// 权重：镜面 4 / 亚光 2 / 网点 2 / 闪砂 1 / 斜纹 1
+const weighted = [0, 0, 0, 0, 1, 1, 2, 2, 3, 4];
+
+// ===== 魔方 =====
+const wrapper = new THREE.Group();
+const geometry = new RoundedBoxGeometry(1, 1, 1, 7, 0.17);
+const cubelets = [];
+let idx = 0;
+for (let x = -1; x <= 1; x++)
+  for (let y = -1; y <= 1; y++)
+    for (let z = -1; z <= 1; z++) {
+      const hash = (idx * 2654435761 >>> 0) % weighted.length;   // 确定性分布
+      const m = new THREE.Mesh(geometry, variants[weighted[hash]]);
+      m.position.set(x, y, z);
+      wrapper.add(m);
+      cubelets.push(m);
+      idx++;
+    }
+wrapper.rotation.set(0.42, 0.78, 0.1);
+wrapper.position.set(2.4, 0.3, 0);      // 右侧构图（应用里左侧是内容区）
+scene.add(wrapper);
+
+// ===== 承光面：整页光效的载体 =====
+// 地面：弱漫反射，接住巡游光形成移动光池（Resend 页面下方那道光的来源）
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(80, 40),
+  new THREE.MeshStandardMaterial({ color: 0x0a0a0a, metalness: 0.25, roughness: 0.5 }));
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -2.6;
+scene.add(floor);
+
+// 背景幕：远处直立暗面，只接极弱光晕形成纵深
+const backdrop = new THREE.Mesh(
+  new THREE.PlaneGeometry(90, 50),
+  new THREE.MeshStandardMaterial({ color: 0x010101, metalness: 0, roughness: 0.9 }));
+backdrop.position.set(0, 8, -14);
+scene.add(backdrop);
+
+// ===== 灯光（物理模式：candela + 平方衰减） =====
+const key = new THREE.PointLight(0xffffff, 1600, 0, 2);   // 主光：照魔方出高光
+key.position.set(2, 5, 10);
+scene.add(key);
+const fill = new THREE.PointLight(0xffffff, 200, 0, 2);   // 辅光：暗部轮廓
+fill.position.set(0, -10, -5);
+scene.add(fill);
+
+// 太阳光（方向光/平行光）：固定不动，平行光线无距离衰减——整页的全局光
+// 从左上前方低角度斜射入场，地面/背景幕获得稳定的明暗渐变，魔方左侧面被带亮
+const sun = new THREE.DirectionalLight(0xffffff, 2.6);
+sun.position.set(-12, 7, 8);
+sun.target.position.set(2.4, -1, -2);
+scene.add(sun, sun.target);
+
+// ===== Bloom（教程参数） =====
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1000, 1000), 1.5, 0.4, 0.85);
+bloom.threshold = 0.4;
+bloom.strength = 0.7;
+bloom.radius = 0.2;
+composer.addPass(bloom);
+
+// ===== 层转编排（同 v1：单层 180°/2s，间隔 0–1s） =====
+let deterministic = false;
+let seqIndex = 0;
+const fixedSequence = [
+  { axis: 'y', layer: 1,  dir: 1 },
+  { axis: 'x', layer: -1, dir: -1 },
+  { axis: 'y', layer: 1,  dir: -1 },
+  { axis: 'x', layer: -1, dir: 1 },
+];
+
+let twisting = false;
+function scheduleTwist(delay) { setTimeout(twist, delay); }
+
+function twist() {
+  if (twisting) return;
+  twisting = true;
+  let axis, layer, dir;
+  if (deterministic) {
+    ({ axis, layer, dir } = fixedSequence[seqIndex % fixedSequence.length]);
+    seqIndex++;
+  } else {
+    axis = ['x', 'y', 'z'][Math.floor(Math.random() * 3)];
+    layer = [-1, 0, 1][Math.floor(Math.random() * 3)];
+    dir = Math.random() < 0.5 ? 1 : -1;
+  }
+  const pivot = new THREE.Group();
+  wrapper.add(pivot);
+  const members = cubelets.filter(c => Math.round(c.position[axis]) === layer);
+  members.forEach(c => pivot.attach(c));
+  const start = performance.now(), duration = 2000;
+  (function step() {
+    const t = Math.min((performance.now() - start) / duration, 1);
+    const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    pivot.rotation[axis] = dir * Math.PI * e;
+    if (t < 1) { requestAnimationFrame(step); return; }
+    members.forEach(c => {
+      wrapper.attach(c);
+      c.position.set(Math.round(c.position.x), Math.round(c.position.y), Math.round(c.position.z));
+    });
+    wrapper.remove(pivot);
+    twisting = false;
+    scheduleTwist(deterministic ? 500 : Math.random() * 1000);
+  })();
+}
+scheduleTwist(500);
+
+addEventListener('keydown', e => {
+  if (e.key === 'd' || e.key === 'D') { deterministic = !deterministic; seqIndex = 0; }
+});
+
+// ===== 主循环：整体旋转（光源全部固定） =====
+(function animate() {
+  requestAnimationFrame(animate);
+  wrapper.rotation.x += 0.005;
+  wrapper.rotation.y += 0.005;
+  wrapper.rotation.z += 0.005;
+  composer.render();
+})();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

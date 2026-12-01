@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>动效实验室 2.0 — 交互原型 v1</title>
+<style>
+  :root {
+    --bg: #1e1e22; --panel: #26262b; --panel2: #2d2d33; --border: #3a3a42;
+    --text: #e8e8ec; --text2: #9a9aa5; --accent: #4c8dff; --accent2: #6ea1ff;
+    --danger: #ff5f57; --ok: #32d74b;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  body { background: var(--bg); color: var(--text); font: 13px/1.5 -apple-system, "PingFang SC", sans-serif; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ── 顶栏 ── */
+  #topbar { height: 44px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 14px; gap: 10px; flex-shrink: 0; }
+  #topbar .title { font-weight: 600; }
+  #topbar .proj { color: var(--text2); font-size: 12px; background: var(--panel2); padding: 3px 10px; border-radius: 6px; }
+  .spacer { flex: 1; }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 12px; font-size: 12px; cursor: pointer; }
+  button:hover { background: #37373f; }
+  button.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { background: var(--accent2); }
+  button.small { padding: 2px 8px; font-size: 11px; }
+
+  /* ── 三栏 ── */
+  #main { flex: 1; display: flex; min-height: 0; }
+  #left { width: 230px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+  #center { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #141417; }
+  #right { width: 300px; background: var(--panel); border-left: 1px solid var(--border); overflow-y: auto; }
+  .panel-head { padding: 10px 12px 6px; font-size: 11px; font-weight: 700; color: var(--text2); letter-spacing: 1px; display: flex; align-items: center; }
+
+  /* ── 图层列表 ── */
+  #layers { flex: 1; overflow-y: auto; padding: 4px 8px; }
+  .layer { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; margin-bottom: 2px; }
+  .layer:hover { background: var(--panel2); }
+  .layer.sel { background: rgba(76,141,255,.18); border-color: rgba(76,141,255,.5); }
+  .layer .thumb { width: 34px; height: 22px; border-radius: 4px; flex-shrink: 0; border: 1px solid var(--border); }
+  .layer .name { flex: 1; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .layer .badges { display: flex; gap: 3px; }
+  .badge { font-size: 9px; background: var(--panel2); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; color: var(--text2); }
+  .layer .eye { opacity: .55; cursor: pointer; font-size: 12px; }
+  .layer .eye.off { opacity: .2; }
+  #layer-actions { padding: 8px; border-top: 1px solid var(--border); display: flex; gap: 6px; }
+  #layer-actions button { flex: 1; }
+
+  /* ── 预览画布 ── */
+  #canvas-wrap { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; min-height: 0; padding: 18px; }
+  #canvas { width: min(100%, calc((100vh - 340px) * 16 / 9)); aspect-ratio: 16/9; background: #000; border-radius: 8px; position: relative; overflow: hidden; box-shadow: 0 8px 40px rgba(0,0,0,.5); }
+  .scene-layer { position: absolute; inset: 0; transition: transform .12s ease-out; }
+  /* 模拟场景：星空 / 海面 / 人物 / 头发 */
+  #L-sky { background: linear-gradient(#0b1030 0%, #17245c 70%, #23356f 100%); }
+  .star { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff; animation: twinkle 2.4s ease-in-out infinite; }
+  @keyframes twinkle { 0%,100% { opacity: .25; } 50% { opacity: 1; } }
+  #L-sea { top: 62%; background: linear-gradient(#1c3a6e, #10264d); }
+  .wave { position: absolute; left: -10%; width: 120%; height: 3px; background: rgba(160,210,255,.35); border-radius: 50%; animation: wave 3.2s ease-in-out infinite; }
+  @keyframes wave { 0%,100% { transform: translateX(0) scaleY(1); } 50% { transform: translateX(18px) scaleY(1.8); } }
+  #L-person { display: flex; align-items: flex-end; justify-content: center; }
+  #person-shape { width: 15%; height: 55%; margin-bottom: 2%; background: #0a0d18; border-radius: 45% 45% 12% 12% / 30% 30% 6% 6%; position: relative; }
+  #person-shape::before { content: ""; position: absolute; top: -26%; left: 24%; width: 52%; aspect-ratio: 1; background: #0a0d18; border-radius: 50%; }
+  #L-hair { display: flex; align-items: flex-end; justify-content: center; pointer-events: none; }
+  #hair-shape { width: 12%; height: 34%; margin-bottom: 34%; margin-left: 9%; background: linear-gradient(#151a30, #0a0d18); border-radius: 20% 80% 60% 40% / 10% 30% 90% 40%; transform-origin: top center; animation: sway 2.8s ease-in-out infinite; }
+  @keyframes sway { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg); } }
+
+  /* 遮罩编辑覆盖层 */
+  #mask-overlay { position: absolute; inset: 0; background: rgba(0,0,0,.68); display: none; cursor: crosshair; }
+  #mask-overlay.on { display: block; }
+  .mask-dot { position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(120,190,255,.55) 0%, rgba(120,190,255,.35) 60%, transparent 100%); transform: translate(-50%,-50%); pointer-events: none; }
+  #brush-cursor { position: absolute; border: 1.5px solid rgba(140,200,255,.9); border-radius: 50%; transform: translate(-50%,-50%); pointer-events: none; display: none; }
+
+  /* 骨骼编辑覆盖层 */
+  #bone-overlay { position: absolute; inset: 0; display: none; cursor: crosshair; }
+  #bone-overlay.on { display: block; }
+  #bone-overlay svg { width: 100%; height: 100%; }
+
+  /* 模式横幅 */
+  #mode-banner { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: rgba(76,141,255,.92); color: #fff; padding: 5px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; display: none; z-index: 5; box-shadow: 0 2px 12px rgba(0,0,0,.4); }
+  #canvas-status { height: 28px; display: flex; align-items: center; justify-content: center; gap: 16px; color: var(--text2); font-size: 11px; flex-shrink: 0; }
+  .dot-ok { color: var(--ok); }
+
+  /* ── 右栏：属性 ── */
+  .section { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .section .panel-head { cursor: default; }
+  .sec-body { padding: 0 12px; }
+
+  /* 效果卡片：遮罩 = 一级概念 */
+  .fx-card { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
+  .fx-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; }
+  .fx-head .fx-name { flex: 1; font-weight: 600; font-size: 12.5px; }
+  .fx-toggle { width: 30px; height: 17px; border-radius: 9px; background: #4a4a55; position: relative; cursor: pointer; flex-shrink: 0; transition: background .15s; }
+  .fx-toggle.on { background: var(--accent); }
+  .fx-toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; background: #fff; border-radius: 50%; transition: left .15s; }
+  .fx-toggle.on::after { left: 15px; }
+  .fx-del { color: var(--text2); cursor: pointer; font-size: 13px; }
+  .fx-del:hover { color: var(--danger); }
+  .fx-body { padding: 0 10px 10px; }
+  /* 作用区域行：与参数同级、常显 */
+  .mask-row { display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,.22); border: 1px dashed var(--border); border-radius: 8px; padding: 7px 9px; margin-bottom: 9px; cursor: pointer; }
+  .mask-row:hover { border-color: var(--accent); }
+  .mask-thumb { width: 44px; height: 26px; border-radius: 4px; border: 1px solid var(--border); flex-shrink: 0; background-size: cover; }
+  .mask-info { flex: 1; }
+  .mask-info .t1 { font-size: 11.5px; font-weight: 600; }
+  .mask-info .t2 { font-size: 10.5px; color: var(--text2); }
+  .mask-edit-btn { font-size: 11px; color: var(--accent); font-weight: 600; }
+  .param { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .param label { width: 34px; color: var(--text2); font-size: 11px; flex-shrink: 0; }
+  .param input[type=range] { flex: 1; accent-color: var(--accent); height: 4px; }
+  .param .val { width: 34px; text-align: right; font-size: 11px; color: var(--text2); }
+  .add-fx { width: 100%; border-style: dashed; color: var(--text2); }
+
+  /* 骨骼 / 视差 */
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .chip { background: var(--panel2); border: 1px solid var(--border); border-radius: 14px; padding: 3px 10px; font-size: 11px; }
+  .seg { display: flex; background: var(--panel2); border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+  .seg div { padding: 4px 12px; font-size: 11.5px; cursor: pointer; color: var(--text2); }
+  .seg div.on { background: var(--accent); color: #fff; font-weight: 600; }
+
+  /* ── 底部时间轴 ── */
+  #timeline { height: 170px; background: var(--panel); border-top: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+  #tl-bar { height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid var(--border); }
+  #tl-time { font-variant-numeric: tabular-nums; color: var(--text2); font-size: 12px; }
+  #tl-body { flex: 1; display: flex; overflow-y: auto; }
+  #tl-names { width: 218px; border-right: 1px solid var(--border); flex-shrink: 0; }
+  .tl-name { height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 11.5px; border-bottom: 1px solid rgba(255,255,255,.04); white-space: nowrap; overflow: hidden; }
+  .tl-name .tgt { color: var(--text2); font-size: 10px; }
+  #tl-tracks { flex: 1; position: relative; }
+  .tl-track { height: 30px; border-bottom: 1px solid rgba(255,255,255,.04); position: relative; }
+  .kf { position: absolute; top: 50%; width: 9px; height: 9px; background: var(--accent); transform: translate(-50%,-50%) rotate(45deg); border-radius: 2px; cursor: pointer; }
+  .kf:hover { background: #fff; }
+  #playhead { position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--danger); left: 0; pointer-events: none; }
+  #ruler { height: 18px; position: relative; border-bottom: 1px solid var(--border); color: var(--text2); font-size: 9px; }
+  #ruler span { position: absolute; top: 2px; }
+
+  /* 弹出菜单 / toast / 说明 */
+  #fx-menu { position: fixed; background: #303038; border: 1px solid var(--border); border-radius: 10px; padding: 6px; display: none; z-index: 50; box-shadow: 0 10px 40px rgba(0,0,0,.5); width: 190px; }
+  #fx-menu .cat { font-size: 10px; color: var(--text2); padding: 4px 8px 2px; letter-spacing: 1px; }
+  #fx-menu .item { padding: 5px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  #fx-menu .item:hover { background: var(--accent); }
+  #toast { position: fixed; bottom: 190px; left: 50%; transform: translateX(-50%); background: #303038; border: 1px solid var(--border); padding: 8px 18px; border-radius: 20px; font-size: 12px; display: none; z-index: 60; box-shadow: 0 4px 20px rgba(0,0,0,.5); }
+  #notes { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; z-index: 100; align-items: center; justify-content: center; }
+  #notes .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; max-width: 620px; max-height: 80vh; overflow-y: auto; padding: 24px 28px; }
+  #notes h2 { font-size: 16px; margin-bottom: 12px; }
+  #notes li { margin: 0 0 10px 18px; color: var(--text); font-size: 13px; }
+  #notes b { color: var(--accent2); }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <span class="title">动效实验室 2.0</span>
+  <span class="proj">工程：海边星夜.dwproj ·已保存</span>
+  <span class="spacer"></span>
+  <button onclick="toast('（原型）打开工程库')">载入</button>
+  <button onclick="toast('（原型）已保存工程')">保存</button>
+  <button class="primary" onclick="toast('（原型）已应用到桌面 ✓')">▶ 应用到桌面</button>
+  <button onclick="document.getElementById('notes').style.display='flex'">ⓘ 设计说明</button>
+</div>
+
+<div id="main">
+  <!-- 左栏：图层 -->
+  <div id="left">
+    <div class="panel-head">图层 <span class="spacer"></span><span style="font-weight:400">上=前</span></div>
+    <div id="layers"></div>
+    <div id="layer-actions">
+      <button onclick="toast('（原型）从壁纸库选图添加图层')">＋ 添加</button>
+      <button onclick="aiSplit(this)">✨ AI 拆层</button>
+    </div>
+  </div>
+
+  <!-- 中央：预览 -->
+  <div id="center">
+    <div id="canvas-wrap">
+      <div id="canvas">
+        <div class="scene-layer" id="L-sky"></div>
+        <div class="scene-layer" id="L-sea"></div>
+        <div class="scene-layer" id="L-person"><div id="person-shape"></div></div>
+        <div class="scene-layer" id="L-hair"><div id="hair-shape"></div></div>
+        <div id="mask-overlay"></div><div id="brush-cursor"></div>
+        <div id="bone-overlay"><svg id="bone-svg"></svg></div>
+        <div id="mode-banner"></div>
+      </div>
+    </div>
+    <div id="canvas-status">
+      <span><span class="dot-ok">●</span> 预览 30fps</span>
+      <span>鼠标在画布上移动 = 视差实时预览</span>
+      <span id="status-hint"></span>
+    </div>
+  </div>
+
+  <!-- 右栏：选中图层属性 -->
+  <div id="right"></div>
+</div>
+
+<!-- 底部：时间轴 -->
+<div id="timeline">
+  <div id="tl-bar">
+    <button class="small" id="play-btn" onclick="togglePlay()">▶ 播放</button>
+    <span id="tl-time">0.00 s / 4.00 s</span>
+    <span class="chip">循环</span>
+    <span class="spacer"></span>
+    <button class="small" onclick="toast('（原型）选择轨道目标：骨骼角度 / 效果参数 / 图层透明度')">＋ 添加轨道</button>
+  </div>
+  <div id="tl-body">
+    <div id="tl-names"></div>
+    <div id="tl-tracks">
+      <div id="ruler"></div>
+      <div id="tl-rows"></div>
+      <div id="playhead"></div>
+    </div>
+  </div>
+</div>
+
+<div id="fx-menu"></div>
+<div id="toast"></div>
+
+<!-- 设计说明 -->
+<div id="notes" onclick="if(event.target===this)this.style.display='none'">
+  <div class="card">
+    <h2>原型 v1 · 设计决策清单（点击遮罩处可实际试画）</h2>
+    <ul>
+      <li><b>三栏 + 底部时间轴</b>：对齐 WE/AE 编辑器心智模型——左=图层、中=画布、右=选中层属性、底=时间轴。替代现在的单列侧栏（所有区块竖排堆叠，找不到"作用于谁"）。</li>
+      <li><b>遮罩 = 一级概念</b>：每个效果卡片里"作用区域"行常显（缩略图 + 覆盖率），与参数滑杆同级。点击进入遮罩绘制模式，画布变暗、涂白=生效区。解决"动效只会整图动"的困惑。</li>
+      <li><b>模式化画布</b>：常规 / 遮罩绘制 / 骨骼标点 三种模式互斥，顶部横幅明确当前模式与退出方式，避免现在"拖动到底是画遮罩还是加骨骼"的歧义。</li>
+      <li><b>时间轴底置</b>：轨道命名 = 图层·目标·属性，关键帧菱形直接落在时间刻度上（现在是每轨一排数字输入框，无时间感）。</li>
+      <li><b>视差滑杆放图层属性区</b>，画布上鼠标移动即时预览视差效果。</li>
+      <li><b>AI 拆层</b>入口在图层栏底部（产出物=图层），点击演示自动拆层流程。</li>
+      <li>本原型只定<b>布局/交互/功能编排</b>，视觉风格（配色/圆角/字体）落码时按 macOS 原生规范再调。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+/* ───────── 数据模型（与引擎 LabLayer 对齐） ───────── */
+const EFFECTS_LIB = {
+  "动画": ["水波纹","水流","水波","叶片摇晃","摇摆","震动","脉冲","云层运动","眼神游移","滚动"]
+};
+let layers = [   // 数组尾 = 视觉上层（与引擎一致），渲染时反转显示
+  { id:"sky",    name:"背景·星空", color:"linear-gradient(#0b1030,#23356f)", visible:true, parallax:0.2,
+    effects:[ {id:"fx1", name:"脉冲", on:true, maskPct:8,  params:[["强度",0.6],["速度",1.2]]} ], bones:0 },
+  { id:"sea",    name:"海面",      color:"linear-gradient(#1c3a6e,#10264d)", visible:true, parallax:0.4,
+    effects:[ {id:"fx2", name:"水波纹", on:true, maskPct:100, params:[["强度",0.5],["速度",1.0],["频率",12]]} ], bones:0 },
+  { id:"person", name:"人物·躯干", color:"#0a0d18", visible:true, parallax:0.8, effects:[], bones:2 },
+  { id:"hair",   name:"人物·头发", color:"linear-gradient(#151a30,#0a0d18)", visible:true, parallax:0.8,
+    effects:[ {id:"fx3", name:"摇摆", on:true, maskPct:100, params:[["强度",0.4],["速度",0.9]]} ], bones:4 },
+];
+let sel = "hair";
+let tracks = [
+  { name:"人物·头发", tgt:"骨骼1 · 角度", kfs:[0,1.4,2.8,4.0] },
+  { name:"背景·星空", tgt:"脉冲 · 强度",  kfs:[0,2.0,4.0] },
+  { name:"人物·眼皮", tgt:"图层 · 透明度（眨眼）", kfs:[0,2.8,2.9,3.1] },
+];
+const DUR = 4.0;
+
+/* ───────── 渲染 ───────── */
+function renderLayers(){
+  const el = document.getElementById("layers"); el.innerHTML = "";
+  [...layers].reverse().forEach(L=>{
+    const d = document.createElement("div");
+    d.className = "layer" + (L.id===sel ? " sel":"");
+    d.innerHTML = `<div class="thumb" style="background:${L.color}"></div>
+      <span class="name">${L.name}</span>
+      <span class="badges">${L.effects.length?`<span class="badge">fx${L.effects.length}</span>`:""}${L.bones?`<span class="badge">骨${L.bones}</span>`:""}${L.parallax?`<span class="badge">视差</span>`:""}</span>
+      <span class="eye ${L.visible?"":"off"}">👁</span>`;
+    d.onclick = e=>{
+      if(e.target.classList.contains("eye")){ L.visible=!L.visible; renderLayers(); toast(`（原型）${L.name} ${L.visible?"显示":"隐藏"}`); return; }
+      sel = L.id; exitModes(); renderLayers(); renderProps();
+    };
+    el.appendChild(d);
+  });
+}
+
+function renderProps(){
+  const L = layers.find(l=>l.id===sel);
+  const R = document.getElementById("right");
+  R.innerHTML = `
+  <div class="section">
+    <div class="panel-head">选中图层：${L.name}</div>
+    <div class="sec-body">
+      <div class="param"><label>视差</label><input type="range" min="0" max="1" step="0.05" value="${L.parallax}"
+        oninput="layers.find(l=>l.id==='${L.id}').parallax=+this.value; this.nextElementSibling.textContent=(+this.value).toFixed(2)">
+        <span class="val">${L.parallax.toFixed(2)}</span></div>
+    </div>
+  </div>
+  <div class="section">
+    <div class="panel-head">效果栈<span class="spacer"></span></div>
+    <div class="sec-body" id="fx-list"></div>
+    <div class="sec-body"><button class="add-fx" onclick="openFxMenu(event)">＋ 添加效果</button></div>
+  </div>
+  <div class="section">
+    <div class="panel-head">木偶骨骼</div>
+    <div class="sec-body">
+      <div class="row"><span class="chip">${L.bones} 个骨骼点</span>
+        <div class="seg"><div id="bone-btn" onclick="toggleBoneMode()">标点模式</div></div></div>
+      <div class="param"><label>振幅</label><input type="range" min="0" max="20" value="8"><span class="val">8°</span></div>
+      <div class="param"><label>半径</label><input type="range" min="0" max="1" step="0.05" value="0.2"><span class="val">0.2</span></div>
+    </div>
+  </div>`;
+  const list = R.querySelector("#fx-list");
+  L.effects.forEach(fx=>{
+    const c = document.createElement("div"); c.className = "fx-card";
+    c.innerHTML = `
+      <div class="fx-head"><span class="fx-name">${fx.name}</span>
+        <div class="fx-toggle ${fx.on?"on":""}"></div><span class="fx-del">✕</span></div>
+      <div class="fx-body">
+        <div class="mask-row">
+          <div class="mask-thumb" style="background:${fx.maskPct>=100?"#fff":`radial-gradient(circle at 40% 60%, #fff ${fx.maskPct/2}%, #222 ${fx.maskPct}%)`}"></div>
+          <div class="mask-info"><div class="t1">作用区域</div>
+            <div class="t2">${fx.maskPct>=100?"整个图层":"局部 · 覆盖约 "+fx.maskPct+"%"}</div></div>
+          <span class="mask-edit-btn">绘制 ›</span>
+        </div>
+        ${fx.params.map(p=>`<div class="param"><label>${p[0]}</label><input type="range" min="0" max="2" step="0.1" value="${p[1]}" oninput="this.nextElementSibling.textContent=this.value"><span class="val">${p[1]}</span></div>`).join("")}
+      </div>`;
+    c.querySelector(".fx-toggle").onclick = e=>{ fx.on=!fx.on; e.target.classList.toggle("on"); };
+    c.querySelector(".fx-del").onclick = ()=>{ L.effects = L.effects.filter(f=>f!==fx); renderProps(); renderLayers(); };
+    c.querySelector(".mask-row").onclick = ()=> enterMaskMode(L, fx);
+    list.appendChild(c);
+  });
+  if(!L.effects.length) list.innerHTML = `<div style="color:var(--text2);font-size:11.5px;padding:4px 2px 8px">该图层暂无效果</div>`;
+}
+
+/* ───────── 效果菜单 ───────── */
+function openFxMenu(e){
+  const m = document.getElementById("fx-menu"); m.innerHTML = "";
+  for(const cat in EFFECTS_LIB){
+    m.innerHTML += `<div class="cat">${cat}</div>`;
+    EFFECTS_LIB[cat].forEach(n=>{
+      const it = document.createElement("div"); it.className="item"; it.textContent = n;
+      it.onclick = ()=>{ const L = layers.find(l=>l.id===sel);
+        L.effects.push({id:"fx"+Date.now(), name:n, on:true, maskPct:100, params:[["强度",0.5],["速度",1.0]]});
+        m.style.display="none"; renderProps(); renderLayers();
+        toast(`已添加「${n}」——记得设置作用区域`); };
+      m.appendChild(it);
+    });
+  }
+  m.style.display = "block";
+  const r = e.target.getBoundingClientRect();
+  m.style.left = Math.min(r.left, innerWidth-200)+"px";
+  m.style.top = Math.max(10, r.top - m.offsetHeight - 6)+"px";
+  setTimeout(()=>document.addEventListener("click", function h(ev){ if(!m.contains(ev.target)){ m.style.display="none"; document.removeEventListener("click",h);} }),0);
+}
+
+/* ───────── 遮罩绘制模式（可实际试画） ───────── */
+let maskCtx = null;
+function enterMaskMode(L, fx){
+  exitModes(); maskCtx = {L, fx};
+  document.getElementById("mask-overlay").classList.add("on");
+  banner(`遮罩绘制 — ${L.name} · ${fx.name}　涂白 = 生效区`);
+  const R = document.getElementById("right");
+  R.innerHTML = `
+  <div class="section"><div class="panel-head">遮罩绘制中</div>
+    <div class="sec-body">
+      <div style="font-size:12px;color:var(--text2);margin-bottom:10px">在画布上拖动试画（软边笔刷 + 笔画插值）。亮色区域 = 「${fx.name}」生效范围。</div>
+      <div class="row"><div class="seg"><div class="on">涂生效区</div><div onclick="toast('（原型）切换到擦除')">擦除</div></div></div>
+      <div class="param"><label>粗细</label><input type="range" id="brush-size" min="10" max="80" value="34"><span class="val">中</span></div>
+      <div class="row"><button class="small" onclick="toast('（原型）全部生效')">全部生效</button>
+        <button class="small" onclick="document.querySelectorAll('.mask-dot').forEach(d=>d.remove())">全部清除</button></div>
+      <button class="primary" style="width:100%;margin-top:6px" onclick="finishMask()">✓ 完成绘制</button>
+    </div></div>`;
+}
+function finishMask(){
+  if(maskCtx){ maskCtx.fx.maskPct = Math.min(95, 10 + document.querySelectorAll(".mask-dot").length * 2); }
+  document.querySelectorAll(".mask-dot").forEach(d=>d.remove());
+  exitModes(); renderProps(); toast("遮罩已保存到该效果");
+}
+const overlay = document.getElementById("mask-overlay"), cursor = document.getElementById("brush-cursor");
+let painting = false;
+overlay.addEventListener("mousedown", e=>{ painting = true; paint(e); });
+overlay.addEventListener("mousemove", e=>{
+  const s = document.getElementById("brush-size")?.value || 34;
+  cursor.style.display="block"; cursor.style.width = cursor.style.height = s+"px";
+  cursor.style.left = e.clientX - overlay.closest("#canvas").getBoundingClientRect().left + "px";
+  cursor.style.top  = e.clientY - overlay.closest("#canvas").getBoundingClientRect().top + "px";
+  if(painting) paint(e);
+});
+overlay.addEventListener("mouseleave", ()=>{ cursor.style.display="none"; painting=false; });
+window.addEventListener("mouseup", ()=> painting=false);
+function paint(e){
+  const c = overlay.closest("#canvas").getBoundingClientRect();
+  const s = document.getElementById("brush-size")?.value || 34;
+  const d = document.createElement("div"); d.className="mask-dot";
+  d.style.width = d.style.height = s+"px";
+  d.style.left = (e.clientX - c.left)+"px"; d.style.top = (e.clientY - c.top)+"px";
+  overlay.appendChild(d);
+}
+
+/* ───────── 骨骼标点模式 ───────── */
+let boneMode = false, bonePts = [];
+function toggleBoneMode(){
+  if(boneMode){ exitModes(); renderProps(); return; }
+  exitModes(); boneMode = true;
+  document.getElementById("bone-overlay").classList.add("on");
+  document.getElementById("bone-btn")?.classList.add("on");
+  banner("骨骼标点 — 第一点 = 固定锚点，后续点依次成链　（再点「标点模式」退出）");
+}
+document.getElementById("bone-overlay").addEventListener("click", e=>{
+  const c = e.currentTarget.getBoundingClientRect();
+  bonePts.push([e.clientX-c.left, e.clientY-c.top]);
+  const svg = document.getElementById("bone-svg"); svg.innerHTML = "";
+  bonePts.forEach((p,i)=>{
+    if(i>0){ const [px,py]=bonePts[i-1];
+      svg.innerHTML += `<line x1="${px}" y1="${py}" x2="${p[0]}" y2="${p[1]}" stroke="#4c8dff" stroke-width="2"/>`; }
+    svg.innerHTML += `<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="${i===0?"#ff9f0a":"#4c8dff"}" stroke="#fff" stroke-width="1.5"/>`;
+  });
+  const L = layers.find(l=>l.id===sel); L.bones = bonePts.length; renderLayers();
+});
+
+/* ───────── 模式管理 ───────── */
+function banner(t){ const b=document.getElementById("mode-banner"); b.textContent=t; b.style.display="block"; }
+function exitModes(){
+  maskCtx=null; boneMode=false; bonePts=[];
+  document.getElementById("mask-overlay").classList.remove("on");
+  document.getElementById("bone-overlay").classList.remove("on");
+  document.getElementById("bone-svg").innerHTML="";
+  document.getElementById("mode-banner").style.display="none";
+}
+
+/* ───────── 视差预览（画布鼠标跟随） ───────── */
+const canvas = document.getElementById("canvas");
+const sceneMap = { sky:"L-sky", sea:"L-sea", person:"L-person", hair:"L-hair" };
+canvas.addEventListener("mousemove", e=>{
+  if(maskCtx || boneMode) return;
+  const r = canvas.getBoundingClientRect();
+  const rx = (e.clientX-r.left)/r.width - .5, ry = (e.clientY-r.top)/r.height - .5;
+  layers.forEach(L=>{
+    const el = document.getElementById(sceneMap[L.id]); if(!el) return;
+    const m = 26 * L.parallax;
+    el.style.transform = `translate(${-rx*m}px, ${-ry*m}px) scale(${1+L.parallax*.08})`;
+  });
+});
+
+/* ───────── 时间轴 ───────── */
+function renderTimeline(){
+  const names = document.getElementById("tl-names"), rows = document.getElementById("tl-rows"), ruler = document.getElementById("ruler");
+  names.innerHTML = `<div class="tl-name" style="height:18px;border-bottom:1px solid var(--border)"></div>`;
+  rows.innerHTML = ""; ruler.innerHTML = "";
+  for(let s=0; s<=DUR; s++) ruler.innerHTML += `<span style="left:${s/DUR*100}%">${s}s</span>`;
+  tracks.forEach(t=>{
+    names.innerHTML += `<div class="tl-name">☑ ${t.name} <span class="tgt">${t.tgt}</span></div>`;
+    const r = document.createElement("div"); r.className="tl-track";
+    t.kfs.forEach(k=>{ const d=document.createElement("div"); d.className="kf"; d.style.left = (k/DUR*100)+"%";
+      d.title = k+"s"; d.onclick = ()=>toast(`（原型）关键帧 ${k}s — 点击编辑数值/时间`); r.appendChild(d); });
+    rows.appendChild(r);
+  });
+}
+let playing=false, t0=null;
+function togglePlay(){
+  playing = !playing;
+  document.getElementById("play-btn").textContent = playing ? "⏸ 暂停" : "▶ 播放";
+  if(playing){ t0 = performance.now() - (t0??0); requestAnimationFrame(tick); }
+}
+function tick(now){
+  if(!playing) return;
+  const t = ((now - t0)/1000) % DUR;
+  document.getElementById("playhead").style.left = (t/DUR*100)+"%";
+  document.getElementById("tl-time").textContent = t.toFixed(2)+" s / "+DUR.toFixed(2)+" s";
+  requestAnimationFrame(tick);
+}
+
+/* ───────── AI 拆层演示 ───────── */
+function aiSplit(btn){
+  btn.disabled = true; btn.textContent = "拆层中…";
+  toast("Vision 主体分割 + 姿态检测中…");
+  setTimeout(()=>{
+    btn.disabled = false; btn.textContent = "✨ AI 拆层";
+    toast("✓ 已拆出 背景 + 头/躯干/双臂/双腿，并自动绑骨（演示）");
+  }, 1600);
+}
+
+/* ───────── 杂项 ───────── */
+let toastTimer;
+function toast(t){ const el = document.getElementById("toast"); el.textContent = t; el.style.display="block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.style.display="none", 2600); }
+
+/* 星星 + 海浪装饰 */
+for(let i=0;i<26;i++){ const s=document.createElement("div"); s.className="star";
+  s.style.left = Math.random()*100+"%"; s.style.top = Math.random()*55+"%";
+  s.style.animationDelay = (Math.random()*2.4)+"s"; s.style.animationDuration = (1.6+Math.random()*2)+"s";
+  document.getElementById("L-sky").appendChild(s); }
+for(let i=0;i<5;i++){ const w=document.createElement("div"); w.className="wave";
+  w.style.top = (12+i*18)+"%"; w.style.animationDelay = (i*.5)+"s";
+  document.getElementById("L-sea").appendChild(w); }
+
+renderLayers(); renderProps(); renderTimeline();
+</script>
+</body>
+</html>

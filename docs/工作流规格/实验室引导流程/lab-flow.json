@@ -1,0 +1,323 @@
+{
+  "schemaVersion": 2,
+  "comment": "实验室引导流程 · 步骤与引导任务定义（规格：实验室引导流程规格.md §4–§5）。performer 表示这一步由谁完成：ai = AI 自动、用户只确认；user = 用户动手、教练带着做；aiPaid = AI 付费完成；mixed = AI 先试，不行转用户。文案、顺序、阈值引用都在这里改。predicates / checks / defaultRule / preset 引用的名字必须在代码或 lab-presets.json 里存在，加载时校验，失败回退包内版本并记日志。",
+
+  "predicates": {
+    "comment": "代码实现的具名条件（FlowPredicates.swift），这里只列出名字和含义",
+    "hasImage": "背景是图片（不是纯色）",
+    "enteredWithImage": "从本地库/生成页「做成动态」带图进入",
+    "aspectOff16x9": "图片宽高比与 16:9 相差超过 5%",
+    "hasPerson": "分析结果检测到人物（Vision 人体或标注 elements 含人物）",
+    "personSplit": "人物已拆成独立图层",
+    "domainAbstract": "域路由 = 抽象/极简"
+  },
+
+  "checks": {
+    "comment": "引导任务的即时检查（GuideChecks.swift），阈值从 lab-presets.json 读；全部本地计算，不调模型",
+    "coverageTooBig": "选区覆盖率 > 该材质 coverageMax",
+    "coverageTooSmall": "选区覆盖率 < 该材质 coverageMin",
+    "overlapsPerson": "选区与人物遮罩重叠 > 2%",
+    "touchesEdgeOnly": "选区只是画面边缘的一条细带（多半误点到边框）",
+    "pointOutsideRegion": "锚点没点在选区附近（距离 > 选区包围盒对角线的 15%）",
+    "pointsOutsidePerson": "标的点不在人物图层不透明区域内",
+    "eyesTooFar": "两只眼睛的距离 > 人物包围盒宽度的 40%",
+    "frameTooSmall": "取景框比屏幕分辨率小、放大后会糊，且框还能再拉大（图本身小不提示，由超分兜底）"
+  },
+
+  "guides": {
+    "comment": "用户动手的引导任务。input：tap 点一下 / brush 刷 / drag 拖 / tapSequence 依次点几个点。say 是教练气泡文案（本地模板，不调模型）；{material} {percent} 等占位符由代码填。",
+
+    "dragFrame": {
+      "input": "drag",
+      "say": {
+        "start": "拖动取景框，把想留在桌面上的部分放进框里。",
+        "done": "好，桌面上就显示框里这部分。"
+      },
+      "checks": [
+        { "check": "frameTooSmall", "say": "框有点小，放到桌面上会糊，稍微拉大一点。" }
+      ]
+    },
+
+    "fixPersonMask": {
+      "input": "brush",
+      "tools": ["brush", "erase"],
+      "defaultTool": "brush",
+      "say": {
+        "start": "用画笔把漏掉的人物部分刷进来，多出来的背景用橡皮擦掉。不用很精细。",
+        "done": "改好了，背景会重新补一下。"
+      }
+    },
+
+    "markMaterial": {
+      "input": "tap",
+      "tools": ["wand", "brush", "erase"],
+      "defaultTool": "wand",
+      "say": {
+        "start": "点一下画面里你想让它动起来的地方，比如水面、河流、树叶、旗子、灯光、天上的云。",
+        "afterSelect": "选中了 {percent}% 的画面。这是什么？",
+        "done": "好了，右边已经动起来了。还有别的地方要动吗？",
+        "empty": "这张图不点也没关系，可以直接下一步加氛围。",
+        "switchToBrush": "魔棒在这张图上选不准，已经帮你换成画笔：按住沿着它刷一下就行。"
+      },
+      "autoSwitchToBrushAfterTinyWand": 2,
+      "askMaterial": { "options": ["water", "flow", "foliage", "cloth", "light", "sky"], "preselect": "materialGuess" },
+      "checks": [
+        { "check": "coverageTooBig", "say": "选得有点多（{percent}%），可能把旁边也选进来了。用橡皮擦掉不该动的部分。" },
+        { "check": "coverageTooSmall", "say": "选得有点少，再点几下扩大范围，或者换画笔刷一下。" },
+        { "check": "overlapsPerson", "fix": "subtractPerson", "say": "选区碰到人物了，已经帮你把人物部分去掉，人物在后面单独处理。" },
+        { "check": "touchesEdgeOnly", "say": "好像点到画面边缘了，换个地方再点一下试试。" }
+      ],
+      "followUp": { "cloth": "markClothAnchor", "flow": "drawFlow" }
+    },
+
+    "markClothAnchor": {
+      "input": "tap",
+      "say": {
+        "start": "布料有一头是固定的（比如旗杆、肩膀、帘子顶端），在那一头点一下。",
+        "done": "知道了，固定的那头不动，越往外摆得越多。"
+      },
+      "checks": [
+        { "check": "pointOutsideRegion", "say": "这个点离布料有点远，在布料固定的那一头点一下。" }
+      ]
+    },
+
+    "drawFlow": {
+      "input": "drag",
+      "say": {
+        "start": "顺着水流的方向拖一下，拐弯的地方可以多拖几笔。不拖就按风向流。",
+        "progress": "好，已经画了 {count} 笔。还有拐弯就接着拖，没有就点「完成」。",
+        "done": "好了，水会顺着你拖的方向流。"
+      },
+      "checks": [
+        { "check": "pointOutsideRegion", "say": "这一笔离刚才选的水有点远，在水面上顺着流向拖。" }
+      ]
+    },
+
+    "markRig": {
+      "input": "tapSequence",
+      "points": ["头顶", "下巴", "胸口", "腰"],
+      "say": {
+        "start": "帮 TA 标一下身体：依次点 {next}。",
+        "progress": "好，下一个点 {next}。",
+        "done": "标好了，TA 可以轻轻动起来了。"
+      },
+      "checks": [
+        { "check": "pointsOutsidePerson", "say": "这个点不在人物身上，再点一下 {current}。" }
+      ]
+    },
+
+    "markEyes": {
+      "input": "tapSequence",
+      "points": ["左眼中心", "右眼中心"],
+      "say": {
+        "start": "点一下 {next}。",
+        "progress": "再点一下 {next}。",
+        "done": "好了，眼珠会偶尔轻轻转一下。"
+      },
+      "checks": [
+        { "check": "pointsOutsidePerson", "say": "这个点不在人物身上，再点一下 {current}。" },
+        { "check": "eyesTooFar", "say": "两只眼睛隔得有点远，确认一下点的是眼睛吗？" }
+      ]
+    },
+
+    "brushHair": {
+      "input": "brush",
+      "tools": ["brush", "erase"],
+      "defaultTool": "brush",
+      "maxZones": 4,
+      "say": {
+        "start": "用画笔刷一下会飘的头发，刷发梢那一段就行，不用刷整头。",
+        "askRoot": "在这缕头发的根部点一下（靠头的那头）。",
+        "done": "这缕会飘了。还有别的头发要加吗？最多 4 缕。"
+      },
+      "checks": [
+        { "check": "pointsOutsidePerson", "say": "刷到人物外面了，用橡皮擦掉外面那部分。" },
+        { "check": "pointOutsideRegion", "say": "根部要点在刚才刷的那缕头发上，靠头的那一头。" }
+      ]
+    },
+
+    "markAccessory": {
+      "input": "tapSequence",
+      "points": ["饰品（耳坠、发带、挂件）", "它挂着的那个点"],
+      "say": {
+        "start": "点一下 {next}。",
+        "progress": "再点一下 {next}。",
+        "done": "好了，它会以挂点为中心轻轻摆。"
+      },
+      "checks": [
+        { "check": "pointsOutsidePerson", "say": "这个点不在人物身上，再点一下 {current}。" }
+      ]
+    }
+  },
+
+  "steps": [
+    {
+      "id": "source",
+      "order": 0,
+      "kind": "single",
+      "performer": "user",
+      "title": "想用什么画面？",
+      "hint": "选一张图，或者现在生成一张。",
+      "skipIf": ["enteredWithImage"],
+      "options": [
+        { "id": "library", "label": "用一张已有的", "detail": "从本地库里挑", "action": "openLibraryPicker" },
+        { "id": "generate", "label": "现在生成一张", "detail": "描述你想要的画面", "action": "openGenerator", "cost": { "yuan": 0.13, "note": "每张" } },
+        { "id": "solid", "label": "纯色背景", "detail": "适合只做氛围和人物", "action": "setSolidBackground" }
+      ],
+      "defaultRule": "none",
+      "preview": "none",
+      "invalidates": ["framing", "analyze", "layers", "regions", "feel", "atmosphere", "person", "depth"]
+    },
+    {
+      "id": "framing",
+      "order": 1,
+      "kind": "guided",
+      "performer": "user",
+      "title": "桌面上显示哪一部分？",
+      "hint": "你的图和屏幕比例不一样，拖一下框就好。",
+      "requires": ["hasImage"],
+      "skipIf": ["!aspectOff16x9"],
+      "guide": "dragFrame",
+      "defaultRule": "framingFromFocalPoint",
+      "preview": "frameOverlay",
+      "invalidates": []
+    },
+    {
+      "id": "analyze",
+      "order": 2,
+      "kind": "system",
+      "performer": "ai",
+      "title": "正在看这张图……",
+      "hint": "大约 5 秒。",
+      "requires": ["hasImage"],
+      "tasks": ["ensureAnnotation", "routeDomain", "detectPerson", "measureBackground"],
+      "onFailure": "continueWithPartial",
+      "preview": "full",
+      "invalidates": ["layers", "regions", "atmosphere", "person", "depth"]
+    },
+    {
+      "id": "layers",
+      "order": 3,
+      "kind": "single",
+      "performer": "mixed",
+      "title": "人物和背景分开了，对吗？",
+      "hint": "分开后人物可以单独动。",
+      "requires": ["hasImage", "hasPerson"],
+      "skipIf": ["domainAbstract"],
+      "options": [
+        { "id": "ok", "label": "对", "preset": "layers.split" },
+        { "id": "fix", "label": "不太对，我刷一下", "guide": "fixPersonMask", "preset": "layers.split" },
+        { "id": "whole", "label": "不分开，整张一起动", "preset": "layers.whole" }
+      ],
+      "defaultRule": "layersDefault",
+      "preview": "personOutline",
+      "invalidates": ["regions", "person", "depth"]
+    },
+    {
+      "id": "regions",
+      "order": 4,
+      "kind": "guided",
+      "performer": "user",
+      "title": "哪里要动起来？",
+      "hint": "点一下或刷一下就能选中，可以选好几处。",
+      "requires": ["hasImage"],
+      "skipIf": ["domainAbstract"],
+      "guide": "markMaterial",
+      "repeatable": true,
+      "listTitle": "会动的地方",
+      "defaultRule": "none",
+      "preview": "regionHighlight",
+      "invalidates": []
+    },
+    {
+      "id": "feel",
+      "order": 5,
+      "kind": "compound",
+      "performer": "user",
+      "title": "想要什么感觉？",
+      "hint": "随时可以改，右边会马上变。",
+      "questions": [
+        {
+          "id": "tempo",
+          "label": "动起来的感觉",
+          "options": [
+            { "id": "calm", "label": "安静", "preset": "feel.calm" },
+            { "id": "natural", "label": "自然", "preset": "feel.natural" },
+            { "id": "lively", "label": "活泼", "preset": "feel.lively" }
+          ],
+          "defaultRule": "feelFromEnergy"
+        },
+        {
+          "id": "wind",
+          "label": "风从哪边来",
+          "options": [
+            { "id": "leftToRight", "label": "左边", "preset": "wind.leftToRight" },
+            { "id": "rightToLeft", "label": "右边", "preset": "wind.rightToLeft" },
+            { "id": "still", "label": "几乎没风", "preset": "wind.still" }
+          ],
+          "defaultRule": "windDefault"
+        }
+      ],
+      "preview": "full",
+      "invalidates": []
+    },
+    {
+      "id": "atmosphere",
+      "order": 6,
+      "kind": "toggleList",
+      "performer": "ai",
+      "title": "加点氛围？",
+      "hint": "按这张图推荐的。位置不合适可以直接在画面上拖。",
+      "itemsFrom": "atmosphereRecommendations",
+      "itemDraggableRegion": true,
+      "maxItems": 3,
+      "emptyState": "这张图不太适合加氛围，跳过就好。",
+      "defaultRule": "atmosphereTopPick",
+      "preview": "full",
+      "invalidates": []
+    },
+    {
+      "id": "person",
+      "order": 7,
+      "kind": "toggleList",
+      "performer": "mixed",
+      "title": "让 TA 怎么动？",
+      "hint": "有些需要你点几下，有些要花一点钱，都会提前告诉你。",
+      "requires": ["personSplit"],
+      "itemsFrom": "personBehaviors",
+      "defaultRule": "personFreeDefaults",
+      "preview": "person",
+      "invalidates": []
+    },
+    {
+      "id": "depth",
+      "order": 8,
+      "kind": "single",
+      "performer": "user",
+      "title": "鼠标移动时，要有景深感吗？",
+      "hint": "近处的东西跟着鼠标多动一点，远处少动一点。",
+      "options": [
+        { "id": "off", "label": "不要", "preset": "parallax.off" },
+        { "id": "subtle", "label": "轻微", "preset": "parallax.subtle" },
+        { "id": "strong", "label": "明显", "preset": "parallax.strong" }
+      ],
+      "defaultRule": "parallaxFromDepth",
+      "preview": "parallaxDemo",
+      "invalidates": []
+    },
+    {
+      "id": "finish",
+      "order": 9,
+      "kind": "finish",
+      "performer": "user",
+      "title": "做好了",
+      "hint": "点任意一项可以回去改。",
+      "options": [
+        { "id": "apply", "label": "设为壁纸", "action": "applyToDesktop" },
+        { "id": "save", "label": "先存着", "action": "saveOnly" }
+      ],
+      "preview": "full",
+      "invalidates": []
+    }
+  ]
+}

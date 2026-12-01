@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI 壁纸应用 · 交互逻辑分图设计稿</title>
+<style>
+/* ═══════════ 画板底 ═══════════ */
+:root {
+  --bg: #edeff4; --ink: #1d1f27; --muted: #69707f; --card-line: #dcdfe8;
+  --win: #232328; --win2: #2b2b32; --wline: #3b3b45; --wtext: #e9e9ef; --wmut: #9a9ca9;
+  --accent: #4c8dff; --ok: #34c759; --warn: #ff9f0a; --danger: #ff5f57;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.65 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; }
+.board { max-width: 1560px; margin: 0 auto; padding: 52px 42px 90px; }
+.board-head .eyebrow { font-size: 12px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; }
+.board-head h1 { font-size: 30px; margin: 6px 0 10px; }
+.board-head > p { color: var(--muted); max-width: 760px; }
+.flow-section { margin-top: 58px; }
+.flow-section > h2 { font-size: 19px; margin-bottom: 4px; }
+.flow-section > .sec-desc { color: var(--muted); font-size: 13px; margin-bottom: 22px; max-width: 860px; }
+.screen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(620px, 1fr)); gap: 30px; }
+.wide { grid-column: 1 / -1; }
+.win-card {}
+.screen-label { font-weight: 700; font-size: 13.5px; margin-bottom: 9px; }
+.screen-label small { font-weight: 400; color: var(--muted); margin-left: 8px; }
+.caption { font-size: 12.5px; color: var(--muted); margin-top: 11px; line-height: 1.75; }
+.caption b { color: #444a5c; }
+
+/* ═══════════ macOS 窗口壳 ═══════════ */
+.window { background: var(--win); border-radius: 12px; overflow: hidden; box-shadow: 0 14px 36px rgba(22, 26, 44, .16), 0 2px 8px rgba(22,26,44,.08); color: var(--wtext); font-size: 12px; }
+.titlebar { height: 34px; display: flex; align-items: center; padding: 0 12px; background: #2a2a31; border-bottom: 1px solid #1d1d23; }
+.dots { display: flex; gap: 7px; }
+.dot { width: 11px; height: 11px; border-radius: 50%; }
+.dot.r { background: #ff5f57; } .dot.y { background: #febc2e; } .dot.g { background: #28c840; }
+.win-title { flex: 1; text-align: center; color: var(--wmut); font-size: 12px; margin-right: 47px; }
+.win-body { position: relative; }
+
+/* 通用控件 */
+.btn { display: inline-flex; align-items: center; gap: 5px; background: var(--win2); border: 1px solid var(--wline); border-radius: 7px; padding: 4px 12px; font-size: 11.5px; color: var(--wtext); }
+.btn.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; color: #fff; }
+.btn.ghost { background: transparent; }
+.btn.sm { padding: 2px 8px; font-size: 10.5px; }
+.chip { display: inline-flex; align-items: center; background: var(--win2); border: 1px solid var(--wline); border-radius: 13px; padding: 2px 11px; font-size: 11px; color: var(--wmut); }
+.chip.on { background: rgba(76,141,255,.2); border-color: var(--accent); color: #cfe0ff; }
+.m-tabs { display: flex; gap: 4px; padding: 10px 16px 0; }
+.m-tab { padding: 5px 14px; border-radius: 8px; color: var(--wmut); font-size: 12.5px; }
+.m-tab.on { background: var(--accent); color: #fff; font-weight: 600; }
+.slider { position: relative; height: 4px; background: #45454f; border-radius: 2px; flex: 1; }
+.slider i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 2px; }
+.slider i::after { content: ""; position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 12px; height: 12px; background: #fff; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.prow { display: flex; align-items: center; gap: 8px; margin: 7px 0; font-size: 11px; }
+.prow label { width: 32px; color: var(--wmut); flex-shrink: 0; }
+.prow .v { width: 30px; text-align: right; color: var(--wmut); }
+
+/* 壁纸缩略图 */
+.thumb-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 12px 16px; }
+.thumb { aspect-ratio: 16/10; border-radius: 9px; position: relative; overflow: hidden; }
+.thumb .t-name { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 8px 5px; font-size: 10px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.55)); }
+.thumb .fav { position: absolute; top: 6px; right: 7px; font-size: 11px; }
+.thumb .ov { position: absolute; inset: 0; background: rgba(10,12,20,.55); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.g1 { background: linear-gradient(135deg,#2b5876,#4e4376); } .g2 { background: linear-gradient(135deg,#0f2027,#2c5364); }
+.g3 { background: linear-gradient(135deg,#42275a,#734b6d); } .g4 { background: linear-gradient(135deg,#1a2980,#26d0ce); }
+.g5 { background: linear-gradient(135deg,#141e30,#4a6491); } .g6 { background: linear-gradient(135deg,#232526,#414345); }
+.g7 { background: linear-gradient(135deg,#3a1c71,#d76d77 80%); } .g8 { background: linear-gradient(135deg,#0b1030,#23356f); }
+
+/* AI 输入条 */
+.ai-bar { display: flex; align-items: center; gap: 9px; margin: 10px 16px 14px; background: var(--win2); border: 1px solid var(--wline); border-radius: 10px; padding: 8px 12px; color: var(--wmut); }
+.ai-bar .send { margin-left: auto; color: var(--accent); font-weight: 600; }
+
+/* ═══════════ 动效实验室布局 ═══════════ */
+.lab { display: grid; grid-template-columns: 148px 1fr 196px; grid-template-rows: 1fr 118px; height: 430px; }
+.lab-left { border-right: 1px solid var(--wline); display: flex; flex-direction: column; }
+.lab-right { border-left: 1px solid var(--wline); overflow: hidden; }
+.lab-tl { grid-column: 1 / -1; border-top: 1px solid var(--wline); display: flex; flex-direction: column; }
+.ph { padding: 8px 10px 4px; font-size: 10px; font-weight: 700; color: var(--wmut); letter-spacing: 1px; display: flex; align-items: center; justify-content: space-between; }
+.lab-toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--wline); background: #26262c; }
+.lab-toolbar .proj { color: var(--wmut); font-size: 11px; background: var(--win2); border-radius: 5px; padding: 2px 8px; }
+.sp { flex: 1; }
+/* 图层行 */
+.llist { padding: 3px 6px; flex: 1; }
+.lrow { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 7px; margin-bottom: 2px; border: 1px solid transparent; }
+.lrow.sel { background: rgba(76,141,255,.16); border-color: rgba(76,141,255,.5); }
+.lrow .lt { width: 26px; height: 17px; border-radius: 3px; flex-shrink: 0; border: 1px solid var(--wline); }
+.lrow .ln { flex: 1; font-size: 10.5px; white-space: nowrap; overflow: hidden; }
+.lrow .bd { font-size: 8px; background: var(--win2); border: 1px solid var(--wline); border-radius: 3px; padding: 0 3px; color: var(--wmut); }
+.lact { display: flex; gap: 5px; padding: 7px; border-top: 1px solid var(--wline); }
+.lact .btn { flex: 1; justify-content: center; padding: 3px 0; font-size: 10.5px; }
+/* 画布 */
+.lab-canvas { display: flex; flex-direction: column; align-items: center; justify-content: center; background: #141418; position: relative; padding: 12px; }
+.cv { width: 92%; aspect-ratio: 16/9; border-radius: 7px; position: relative; overflow: hidden; background: #000; }
+.cv .sky { position: absolute; inset: 0; background: linear-gradient(#0b1030 0%, #17245c 70%, #23356f 100%); }
+.cv .sea { position: absolute; left: 0; right: 0; top: 62%; bottom: 0; background: linear-gradient(#1c3a6e, #10264d); }
+.cv .person { position: absolute; bottom: 4%; left: 46%; width: 11%; height: 52%; background: #0a0d18; border-radius: 45% 45% 12% 12% / 30% 30% 6% 6%; }
+.cv .person::before { content: ""; position: absolute; top: -25%; left: 25%; width: 50%; aspect-ratio: 1; background: #0a0d18; border-radius: 50%; }
+.cv .star { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #fff; opacity: .8; }
+.cv-status { margin-top: 7px; font-size: 9.5px; color: var(--wmut); display: flex; gap: 12px; }
+.cv-status .ok { color: var(--ok); }
+.banner { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); background: rgba(76,141,255,.95); color: #fff; padding: 3px 12px; border-radius: 12px; font-size: 9.5px; font-weight: 600; white-space: nowrap; z-index: 3; }
+/* 遮罩模式画布 */
+.cv .mask-dim { position: absolute; inset: 0; background: rgba(0,0,0,.66); }
+.cv .stroke { position: absolute; left: -4%; top: 58%; width: 108%; height: 20%; background: rgba(130,195,255,.4); border-radius: 50%; filter: blur(7px); }
+.cv .brush-c { position: absolute; left: 68%; top: 63%; width: 30px; height: 30px; border: 1.5px solid rgba(150,205,255,.95); border-radius: 50%; }
+/* 骨骼模式 */
+.cv .bone { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); border: 1.5px solid #fff; transform: translate(-50%,-50%); }
+.cv .bone.anchor { background: var(--warn); }
+.cv .bline { position: absolute; height: 2px; background: var(--accent); transform-origin: left center; }
+/* 效果卡片 */
+.fxcard { background: var(--win2); border: 1px solid var(--wline); border-radius: 9px; margin: 0 8px 7px; overflow: hidden; }
+.fxcard .fxh { display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-weight: 600; font-size: 11px; }
+.tgl { width: 24px; height: 14px; border-radius: 7px; background: var(--accent); position: relative; margin-left: auto; flex-shrink: 0; }
+.tgl::after { content: ""; position: absolute; top: 2px; right: 2px; width: 10px; height: 10px; background: #fff; border-radius: 50%; }
+.maskrow { display: flex; align-items: center; gap: 7px; background: rgba(0,0,0,.25); border: 1px dashed var(--wline); border-radius: 7px; padding: 5px 7px; margin: 0 8px 7px; }
+.maskrow .mt { width: 34px; height: 20px; border-radius: 3px; border: 1px solid var(--wline); flex-shrink: 0; }
+.maskrow .mi { flex: 1; }
+.maskrow .mi b { display: block; font-size: 9.5px; }
+.maskrow .mi small { font-size: 8.5px; color: var(--wmut); }
+.maskrow .go { font-size: 9.5px; color: var(--accent); font-weight: 600; }
+.fxcard .fxp { padding: 0 8px 7px; }
+.fxcard .prow { margin: 4px 0; font-size: 9.5px; }
+.fxcard .prow label { width: 26px; }
+/* 时间轴 */
+.tl-head { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-bottom: 1px solid var(--wline); font-size: 10px; color: var(--wmut); }
+.tl-rows { flex: 1; display: flex; }
+.tl-nm { width: 168px; border-right: 1px solid var(--wline); }
+.tl-nm div { height: 24px; display: flex; align-items: center; padding: 0 8px; font-size: 9.5px; border-bottom: 1px solid rgba(255,255,255,.04); white-space: nowrap; overflow: hidden; }
+.tl-nm div small { color: var(--wmut); margin-left: 5px; font-size: 8.5px; }
+.tl-tr { flex: 1; position: relative; }
+.tl-tr .ruler { height: 14px; border-bottom: 1px solid var(--wline); position: relative; font-size: 7.5px; color: var(--wmut); }
+.tl-tr .ruler span { position: absolute; top: 1px; }
+.tl-tr .trk { height: 24px; border-bottom: 1px solid rgba(255,255,255,.04); position: relative; }
+.kf { position: absolute; top: 50%; width: 7px; height: 7px; background: var(--accent); transform: translate(-50%,-50%) rotate(45deg); border-radius: 1.5px; }
+.phead { position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--danger); }
+
+/* ═══════════ 弹层 / 组件卡 ═══════════ */
+.component-card .comp-wrap { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+.pop { background: #303039; border: 1px solid var(--wline); border-radius: 11px; box-shadow: 0 12px 34px rgba(10,12,24,.4); color: var(--wtext); font-size: 12px; overflow: hidden; }
+.pop .pi { padding: 6px 14px; }
+.pop .pi:hover, .pop .pi.hl { background: var(--accent); }
+.pop .pcat { padding: 6px 14px 2px; font-size: 9.5px; color: var(--wmut); letter-spacing: 1px; }
+.second { margin-top: 22px; }
+</style>
+</head>
+<body>
+<main class="board">
+
+  <header class="board-head">
+    <p class="eyebrow">AI Wallpaper · Interaction Blueprint</p>
+    <h1>AI 壁纸应用 · 交互逻辑分图设计稿</h1>
+    <p>整个应用按页面/状态平铺分图：每张卡片 = 一个界面状态，配交互说明。本稿只定<b>页面结构、交互逻辑、功能安排</b>；配色、圆角、字体等美术风格为占位，等你的风格修改稿后统一替换。</p>
+  </header>
+
+  <!-- ═══════════════ A 应用外壳 ═══════════════ -->
+  <section class="flow-section">
+    <h2>一、应用外壳流</h2>
+    <p class="sec-desc">首次启动 → 引导选风格 → 主窗口三库 + AI 对话；日常入口 = 菜单栏图标。此部分为现有功能的重制版布局，交互逻辑不变。</p>
+    <div class="screen-grid">
+
+      <!-- A1 引导页 -->
+      <article class="win-card">
+        <p class="screen-label">A1 · 首启引导<small>仅第一次启动出现</small></p>
+        <div class="window">
+          <div class="titlebar"><div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div><span class="win-title">AI 壁纸</span></div>
+          <div class="win-body" style="padding:34px 40px 30px;text-align:center">
+            <h3 style="font-size:17px">你喜欢什么感觉的桌面？</h3>
+            <p style="color:var(--wmut);margin:4px 0 18px;font-size:11.5px">选一个，我来帮你布置（之后随时可换）</p>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+              <div><div class="thumb g4" style="border:2px solid var(--accent)"></div><p style="font-size:11px;margin-top:5px">宁静自然</p></div>
+              <div><div class="thumb g8"></div><p style="font-size:11px;margin-top:5px;color:var(--wmut)">星夜宇宙</p></div>
+              <div><div class="thumb g7"></div><p style="font-size:11px;margin-top:5px;color:var(--wmut)">梦幻插画</p></div>
+              <div><div class="thumb g6"></div><p style="font-size:11px;margin-top:5px;color:var(--wmut)">极简抽象</p></div>
+            </div>
+            <div style="margin-top:20px"><span class="btn primary" style="padding:6px 34px">就这个感觉 →</span></div>
+          </div>
+        </div>
+        <p class="caption">交互：单选即高亮 → 点确认进主窗口并立即应用一张对应 vibe 壁纸（aha 时刻）。选择存本地，菜单栏可重选。</p>
+      </article>
+
+      <!-- A2 本地库 -->
+      <article class="win-card">
+        <p class="screen-label">A2 · 主窗口 / 本地库<small>默认落地页</small></p>
+        <div class="window">
+          <div class="titlebar"><div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div><span class="win-title">AI 壁纸</span></div>
+          <div class="win-body">
+            <div class="m-tabs"><span class="m-tab on">本地库</span><span class="m-tab">社区库</span><span class="m-tab">自创建</span><span class="m-tab">动效实验室</span></div>
+            <div style="display:flex;gap:6px;padding:10px 16px 0"><span class="chip on">全部</span><span class="chip">来源 ▾</span><span class="chip">仅收藏</span><span class="sp"></span><span class="chip">壁纸库目录 · 实时同步</span></div>
+            <div class="thumb-grid">
+              <div class="thumb g1"><span class="t-name">海边小店</span><span class="fav">♥</span></div>
+              <div class="thumb g8"><span class="t-name">星尘漫游</span></div>
+              <div class="thumb g3"><div class="ov"><span class="btn primary sm">设为壁纸</span><span class="btn sm ghost">详情</span></div></div>
+              <div class="thumb g4"><span class="t-name">湖面晨雾</span></div>
+              <div class="thumb g5"><span class="t-name">夜樱</span><span class="fav">♥</span></div>
+              <div class="thumb g2"><span class="t-name">深海</span></div>
+              <div class="thumb g6"><span class="t-name">灰阶几何</span></div>
+              <div class="thumb g7"><span class="t-name">霞光</span></div>
+            </div>
+            <div class="ai-bar">💬 描述你想要的壁纸风格，或直接说"换个安静点的"<span class="send">发送</span></div>
+          </div>
+        </div>
+        <p class="caption">交互：图源 = 用户壁纸库文件夹<b>实时读取</b>（增删自动刷新）；悬停卡片浮现操作（如第 3 张）；点卡片 → A6 详情；右键 → 设为壁纸/收藏/在访达中显示。底部 AI 输入条全局常驻，输入后展开 A5 对话抽屉。</p>
+      </article>
+
+      <!-- A3 社区库 -->
+      <article class="win-card">
+        <p class="screen-label">A3 · 主窗口 / 社区库</p>
+        <div class="window">
+          <div class="titlebar"><div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div><span class="win-title">AI 壁纸</span></div>
+          <div class="win-body">
+            <div class="m-tabs"><span class="m-tab">本地库</span><span class="m-tab on">社区库</span><span class="m-tab">自创建</span><span class="m-tab">动效实验室</span></div>
+            <div style="display:flex;gap:6px;padding:10px 16px 0"><span class="chip on">全部场景</span><span class="chip">自然</span><span class="chip">城市</span><span class="chip">宇宙</span><span class="chip">插画</span><span class="sp"></span><span class="chip">🔥 本周热门</span></div>
+            <div class="thumb-grid">
+              <div class="thumb g2"><span class="t-name">极光之夜 · 官方</span></div>
+              <div class="thumb g7"><div class="ov"><span class="btn primary sm">↓ 下载到本地库</span></div></div>
+              <div class="thumb g4"><span class="t-name">青屿 · 官方</span></div>
+              <div class="thumb g1"><span class="t-name">暮色码头</span></div>
+              <div class="thumb g5"><span class="t-name">远山</span></div>
+              <div class="thumb g8"><span class="t-name">银河尽头</span></div>
+              <div class="thumb g3"><span class="t-name">紫雾</span></div>
+              <div class="thumb g6"><span class="t-name">石纹</span></div>
+            </div>
+            <div class="ai-bar">💬 描述你想要的壁纸风格…<span class="send">发送</span></div>
+          </div>
+        </div>
+        <p class="caption">交互：悬停 → 下载按钮；下载后进入本地库并标记来源=社区。当前为官方策展（mock），UGC 属愿景 B 暂不建设。</p>
+      </article>
+
+      <!-- A4 自创建 -->
+      <article class="win-card">
+        <p class="screen-label">A4 · 主窗口 / 自创建<small>生成结果二选一</small></p>
+        <div class="window">
+          <div class="titlebar"><div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div><span class="win-title">AI 壁纸</span></div>
+          <div class="win-body">
+            <div class="m-tabs"><span class="m-tab">本地库</span><span class="m-tab">社区库</span><span class="m-tab on">自创建</span><span class="m-tab">动效实验室</span></div>
+            <div style="padding:14px 16px 4px">
+              <div class="ai-bar" style="margin:0 0 12px">🎨 雨后的东京街头，霓虹倒影，赛博朋克风<span class="send">生成</span></div>
+              <p style="font-size:11px;color:var(--wmut);margin-bottom:8px">生成完成，选一张保存到本地库：</p>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                <div><div class="thumb g7" style="border:2px solid var(--accent)"></div><div style="display:flex;gap:6px;margin-top:7px"><span class="btn primary sm">选用这张</span><span class="btn sm">🎬 去做动效</span></div></div>
+                <div><div class="thumb g2" style="opacity:.75"></div><div style="display:flex;gap:6px;margin-top:7px"><span class="btn sm">选用这张</span></div></div>
+              </div>
+              <p style="font-size:10.5px;color:var(--wmut);margin:10px 0 12px">不满意？<span style="color:var(--accent)">换一批</span> · 或补充描述微调</p>
+            </div>
+          </div>
+        </div>
+        <p class="caption">交互：描述 → 生成 2 候选 → 选用入本地库；<b>「去做动效」是自创建与动效实验室的衔接点</b>（带图进入 B 流程，接 AI 拆层）。生成现为 mock，T1 接 Seedream API。</p>
+      </article>
+
+      <!-- A5 AI 对话抽屉 -->
+      <article class="win-card">
+        <p class="screen-label">A5 · AI 对话抽屉<small>从底部输入条展开</small></p>
+        <div class="window">
+          <div class="titlebar"><div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div><span class="win-title">AI 壁纸</span></div>
+          <div class="win-body">
+            <div style="opacity:.28"><div class="m-tabs"><span class="m-tab on">本地库</span><span class="m-tab">社区库</span><span class="m-tab">自创建</span><span class="m-tab">动效实验室</span></div>
+            <div class="thumb-grid" style="padding-bottom:4px"><div class="thumb g1"></div><div class="thumb g8"></div><div class="thumb g3"></div><div class="thumb g4"></div></div></div>
+            <div style="background:var(--win2);border-top:1px solid var(--wline);border-radius:14px 14px 0 0;padding:12px 16px;margin-top:-8px">
+              <div style="display:flex;gap:8px;margin-bottom:10px"><span style="background:var(--accent);color:#fff;border-radius:50%;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;flex-shrink:0">AI</span>
+                <p style="font-size:11.5px;background:#34343d;border-radius:3px 11px 11px 11px;padding:7px 11px">现在是深夜，给你找了两张安静的深色壁纸，护眼也省电：</p></div>
+              <div style="display:flex;gap:10px;margin:0 0 10px 30px">
+                <div style="width:150px"><div class="thumb g8"></div><span class="btn primary sm" style="margin-top:5px">设为壁纸</span></div>
+                <div style="width:150px"><div class="thumb g2"></div><span class="btn sm" style="margin-top:5px">设为壁纸</span></div>
+              </div>
+              <div style="display:flex;justify-content:flex-end;margin-bottom:10px"><p style="font-size:11.5px;background:rgba(76,141,255,.25);border-radius:11px 3px 11px 11px;padding:7px 11px">换个安静点的</p></div>
+              <div class="ai-bar" style="margin:0">💬 继续说，比如"再暗一点 / 要有星星"<span class="send">发送</span></div>
+            </div>
+          </div>
+        </div>
+        <p class="caption">交互：输入条聚焦即展开抽屉（背景压暗）；AI 回复携带<b>可直接操作的壁纸卡</b>；推荐语境感知（时段/深浅色/电量零权限信号）。Esc 或点背景收起。推荐现为 mock，T0 收尾接元数据 RAG。</p>
+      </article>
+
+      <!-- A6 详情 -->
+      <article class="win-card">
+        <p class="screen-label">A6 · 壁纸详情<small>sheet 弹层</small></p>
+        <div class="window">
+          <div class="titlebar"><div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div><span class="win-title">AI 壁纸</span></div>
+          <div class="win-body" style="padding:18px 22px">
+            <div style="display:flex;gap:16px">
+              <div class="thumb g1" style="width:46%;flex-shrink:0"></div>
+              <div style="flex:1">
+                <h3 style="font-size:14px">海边小店</h3>
+                <p style="font-size:10.5px;color:var(--wmut);margin:2px 0 10px">来源：壁纸库目录 · 3840×2160</p>
+                <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px"><span class="chip">场景·海边</span><span class="chip">主题·小店</span><span class="chip">色调·蓝白</span><span class="chip">氛围·治愈</span><span class="chip">时段·白天</span><span class="chip">风格·动漫</span><span class="chip" style="border-style:dashed">…共10维</span></div>
+                <p style="font-size:10px;color:var(--warn)">⚠ 目录图暂为占位标注，标注流水线接入后自动补全</p>
+                <div style="display:flex;gap:8px;margin-top:14px"><span class="btn primary">设为壁纸</span><span class="btn">♥ 收藏</span><span class="btn">🎬 去做动效</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="caption">交互：从任意库的卡片点击进入；<b>「去做动效」同样通到实验室</b>——所有静态图的动效化入口统一。10 维标签即 RAG 检索的元数据，详情页顺带成为标注质检界面。</p>
+      </article>
+
+      <!-- A7 菜单栏 -->
+      <article class="win-card">
+        <p class="screen-label">A7 · 菜单栏面板<small>NSPopover · 日常最高频入口</small></p>
+        <div style="display:flex;gap:22px;align-items:flex-start">
+          <div class="pop" style="width:250px">
+            <div style="padding:12px 14px">
+              <div class="thumb g1" style="margin-bottom:9px"><span class="t-name">海边小店 · 动效播放中</span></div>
+              <div style="display:flex;gap:6px;margin-bottom:9px"><span class="btn sm" style="flex:1;justify-content:center">🔀 换一张</span><span class="btn sm" style="flex:1;justify-content:center">⏸ 暂停动效</span></div>
+              <div style="font-size:10px;color:var(--wmut);line-height:1.9">时段 · 深夜　外观 · 深色<br/>电量 · 82%（电池动效：关）</div>
+              <div style="display:flex;align-items:center;gap:4px;margin-top:8px;font-size:10px;color:var(--wmut)">外观　<span class="chip on" style="font-size:9px;padding:1px 8px">跟随系统</span><span class="chip" style="font-size:9px;padding:1px 8px">浅色</span><span class="chip" style="font-size:9px;padding:1px 8px">深色</span></div>
+            </div>
+            <div style="border-top:1px solid var(--wline);padding:7px 14px;display:flex;justify-content:space-between;font-size:11px"><span style="color:var(--accent)">打开主窗口</span><span style="color:var(--wmut)">重选风格 · 退出</span></div>
+          </div>
+          <p class="caption" style="margin-top:4px;max-width:300px">交互：点菜单栏 ✨ 图标弹出；显示当前壁纸与动效状态；信号状态透出让"情景自适应"可感知。换一张 = 推荐引擎按当前情景出图。<b>外观三段切换</b>（跟随系统[默认]/浅色/深色），主窗口工具栏另有外观图标同款入口；画布/壁纸内容不随外观变，只有界面 chrome 变。</p>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <!-- ═══════════════ B 动效实验室 ═══════════════ -->
+  <section class="flow-section">
+    <h2>二、动效实验室（重构布局）</h2>
+    <p class="sec-desc">三栏 + 底部时间轴，对齐 WE/AE 编辑器心智：左=图层（上=前）、中=画布、右=<b>选中图层</b>属性、底=时间轴。画布三种模式互斥（常规 / 遮罩绘制 / 骨骼标点），顶部横幅标明当前模式。核心设计点：<b>遮罩（作用区域）提为一级概念</b>，常驻效果卡片内，解决"动效只会整图动"的认知问题。</p>
+    <div class="screen-grid">
+
+      <!-- B1 默认态 -->
+      <article class="win-card wide">
+        <p class="screen-label">B1 · 实验室 / 常规编辑态<small>选中「人物·头发」层</small></p>
+        <div class="window">
+          <div class="titlebar"><div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div><span class="win-title">AI 壁纸 — 动效实验室</span></div>
+          <div class="lab-toolbar"><span class="proj">工程：海边星夜 · 已保存</span><span class="sp"></span><span class="btn sm">载入</span><span class="btn sm">保存</span><span class="btn sm primary">▶ 应用到桌面</span></div>
+          <div class="win-body lab">
+            <div class="lab-left">
+              <div class="ph">图层<span style="font-weight:400">上=前</span></div>
+              <div class="llist">
+                <div class="lrow sel"><span class="lt" style="background:linear-gradient(#151a30,#0a0d18)"></span><span class="ln">人物·头发</span><span class="bd">fx1</span><span class="bd">骨4</span></div>
+                <div class="lrow"><span class="lt" style="background:#0a0d18"></span><span class="ln">人物·躯干</span><span class="bd">骨2</span></div>
+                <div class="lrow"><span class="lt" style="background:linear-gradient(#1c3a6e,#10264d)"></span><span class="ln">海面</span><span class="bd">fx1</span></div>
+                <div class="lrow"><span class="lt" style="background:linear-gradient(#0b1030,#23356f)"></span><span class="ln">背景·星空</span><span class="bd">fx1</span></div>
+              </div>
+              <div class="lact"><span class="btn">＋ 添加</span><span class="btn">✨ AI 拆层</span></div>
+            </div>
+            <div class="lab-canvas">
+              <div class="cv"><div class="sky"></div>
+                <span class="star" style="left:12%;top:18%"></span><span class="star" style="left:28%;top:9%"></span><span class="star" style="left:47%;top:22%"></span><span class="star" style="left:66%;top:11%"></span><span class="star" style="left:82%;top:25%"></span><span class="star" style="left:91%;top:8%"></span>
+                <div class="sea"></div><div class="person"></div></div>
+              <div class="cv-status"><span><span class="ok">●</span> 预览 30fps</span><span>画布上移动鼠标 = 视差预览</span></div>
+            </div>
+            <div class="lab-right">
+              <div class="ph">选中：人物·头发</div>
+              <div class="prow" style="padding:0 10px"><label>视差</label><div class="slider"><i style="width:80%"></i></div><span class="v">0.8</span></div>
+              <div class="ph">效果栈</div>
+              <div class="fxcard">
+                <div class="fxh">摇摆<span class="tgl"></span></div>
+                <div class="maskrow"><span class="mt" style="background:radial-gradient(circle at 45% 40%, #fff 22%, #222 55%)"></span><span class="mi"><b>作用区域</b><small>局部 · 覆盖约 18%</small></span><span class="go">绘制 ›</span></div>
+                <div class="fxp"><div class="prow"><label>强度</label><div class="slider"><i style="width:40%"></i></div><span class="v">0.4</span></div>
+                <div class="prow"><label>速度</label><div class="slider"><i style="width:45%"></i></div><span class="v">0.9</span></div></div>
+              </div>
+              <div style="padding:0 8px"><span class="btn sm ghost" style="width:100%;justify-content:center;border-style:dashed">＋ 添加效果</span></div>
+              <div class="ph">木偶骨骼</div>
+              <div style="padding:0 10px;display:flex;gap:6px;align-items:center"><span class="chip">4 个骨骼点</span><span class="btn sm">标点模式</span></div>
+            </div>
+            <div class="lab-tl">
+              <div class="tl-head"><span class="btn sm">▶ 播放</span><span>1.24 s / 4.00 s · 循环</span><span class="sp"></span><span class="btn sm">＋ 添加轨道</span></div>
+              <div class="tl-rows">
+                <div class="tl-nm"><div style="height:14px;border-bottom:1px solid var(--wline)"></div><div>☑ 头发 <small>骨骼1 · 角度</small></div><div>☑ 星空 <small>脉冲 · 强度</small></div><div>☑ 眼皮 <small>图层 · 透明度（眨眼）</small></div></div>
+                <div class="tl-tr"><div class="ruler"><span style="left:0">0s</span><span style="left:25%">1s</span><span style="left:50%">2s</span><span style="left:75%">3s</span><span style="left:97%">4s</span></div>
+                  <div class="trk"><span class="kf" style="left:2%"></span><span class="kf" style="left:35%"></span><span class="kf" style="left:70%"></span><span class="kf" style="left:98%"></span></div>
+                  <div class="trk"><span class="kf" style="left:2%"></span><span class="kf" style="left:50%"></span><span class="kf" style="left:98%"></span></div>
+                  <div class="trk"><span class="kf" style="left:2%"></span><span class="kf" style="left:70%"></span><span class="kf" style="left:73%"></span><span class="kf" style="left:78%"></span></div>
+                  <div class="phead" style="left:31%"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="caption">交互：点图层 → 右栏整体切换为该层属性（视差/效果栈/骨骼），时间轴始终显示全部图层的轨道；工具栏常驻工程操作与「应用到桌面」。效果卡片内<b>「作用区域」行与参数同级常驻</b>：缩略图直观显示遮罩形状与覆盖率，点「绘制 ›」→ B2。关键帧 = 菱形直接落在时间刻度上，拖动改时间、双击改数值。</p>
+      </article>
+
+      <!-- B2 遮罩绘制 -->
+      <article class="win-card">
+        <p class="screen-label">B2 · 遮罩绘制模式<small>从效果卡「作用区域 → 绘制」进入</small></p>
+        <div class="window">
+          <div class="titlebar"><div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div><span class="win-title">AI 壁纸 — 动效实验室</span></div>
+          <div class="win-body lab" style="grid-template-rows:1fr;height:330px">
+            <div class="lab-left" style="opacity:.35">
+              <div class="ph">图层</div>
+              <div class="llist"><div class="lrow"><span class="lt" style="background:linear-gradient(#151a30,#0a0d18)"></span><span class="ln">人物·头发</span></div>
+              <div class="lrow sel"><span class="lt" style="background:linear-gradient(#1c3a6e,#10264d)"></span><span class="ln">海面</span></div></div>
+            </div>
+            <div class="lab-canvas">
+              <div class="banner">遮罩绘制 — 海面 · 水波纹　涂白 = 生效区</div>
+              <div class="cv"><div class="sky"></div><div class="sea"></div><div class="person"></div>
+                <div class="mask-dim"></div><div class="stroke"></div><div class="brush-c"></div></div>
+              <div class="cv-status"><span>软边笔刷 · 拖动路径自动插值成连续笔画</span></div>
+            </div>
+            <div class="lab-right">
+              <div class="ph">遮罩绘制中</div>
+              <div style="padding:0 10px">
+                <div style="display:flex;gap:4px;margin-bottom:8px"><span class="chip on">涂生效区</span><span class="chip">擦除</span></div>
+                <div class="prow"><label>粗细</label><div class="slider"><i style="width:35%"></i></div><span class="v">中</span></div>
+                <div style="display:flex;gap:5px;margin:8px 0"><span class="btn sm">全部生效</span><span class="btn sm">全部清除</span></div>
+                <span class="btn primary sm" style="width:100%;justify-content:center;margin-top:4px">✓ 完成绘制</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="caption">交互：进入后画布压暗、亮区=生效范围，左栏禁用防误切层；右栏整体切换为笔刷面板。完成 → 回 B1，效果卡缩略图与覆盖率即时更新。这是"海浪只在海面动、星星只在天上闪"的操作路径。</p>
+      </article>
+
+      <!-- B3 骨骼标点 -->
+      <article class="win-card">
+        <p class="screen-label">B3 · 骨骼标点模式<small>从「木偶骨骼 → 标点模式」进入</small></p>
+        <div class="window">
+          <div class="titlebar"><div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div><span class="win-title">AI 壁纸 — 动效实验室</span></div>
+          <div class="win-body lab" style="grid-template-rows:1fr;height:330px">
+            <div class="lab-left" style="opacity:.35">
+              <div class="ph">图层</div>
+              <div class="llist"><div class="lrow sel"><span class="lt" style="background:linear-gradient(#151a30,#0a0d18)"></span><span class="ln">人物·头发</span></div></div>
+            </div>
+            <div class="lab-canvas">
+              <div class="banner">骨骼标点 — 第一点 = 固定锚点，后续点依次成链</div>
+              <div class="cv"><div class="sky"></div><div class="sea"></div><div class="person"></div>
+                <div class="bline" style="left:51%;top:26%;width:5.2%;transform:rotate(38deg)"></div>
+                <div class="bline" style="left:55%;top:31.5%;width:5.6%;transform:rotate(55deg)"></div>
+                <div class="bline" style="left:58%;top:38%;width:5%;transform:rotate(70deg)"></div>
+                <span class="bone anchor" style="left:51%;top:26%"></span><span class="bone" style="left:55%;top:31.5%"></span><span class="bone" style="left:58%;top:38%"></span><span class="bone" style="left:59.8%;top:44.5%"></span></div>
+              <div class="cv-status"><span>沿发丝走向标 4 点 · 影响半径 0.2（半径外像素静止）</span></div>
+            </div>
+            <div class="lab-right">
+              <div class="ph">木偶骨骼</div>
+              <div style="padding:0 10px">
+                <div style="display:flex;gap:5px;margin-bottom:8px"><span class="chip on">标点中 · 4 点</span><span class="btn sm">新骨骼链</span></div>
+                <div class="prow"><label>振幅</label><div class="slider"><i style="width:40%"></i></div><span class="v">8°</span></div>
+                <div class="prow"><label>速度</label><div class="slider"><i style="width:55%"></i></div><span class="v">1.1</span></div>
+                <div class="prow"><label>半径</label><div class="slider"><i style="width:20%"></i></div><span class="v">0.2</span></div>
+                <span class="btn primary sm" style="width:100%;justify-content:center;margin-top:6px">✓ 完成标点</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="caption">交互：画布点击加点，橙=锚点（不动），蓝点成链随摇摆生成器动；调半径实时看形变范围。给骨骼打时间轴轨道后该骨骼改走关键帧。头发/植物飘动的标准路径。</p>
+      </article>
+
+      <!-- B4 AI 拆层 -->
+      <article class="win-card">
+        <p class="screen-label">B4 · AI 拆层流<small>一张图 → 可动木偶草稿</small></p>
+        <div style="display:flex;gap:14px;align-items:stretch">
+          <div class="pop" style="width:172px;flex-shrink:0">
+            <div style="padding:10px 12px">
+              <p style="font-size:10px;color:var(--wmut);margin-bottom:6px">拆层前 · 1 层</p>
+              <div class="lrow sel" style="border-color:var(--wline)"><span class="lt g1"></span><span class="ln" style="font-size:10px">海边少女（原图）</span></div>
+              <div style="text-align:center;padding:8px 0 4px;font-size:10.5px;color:var(--accent)">✨ AI 拆层中…<br/><small style="color:var(--wmut)">Vision 抠图 → 姿态 19 点<br/>→ 部位切分 → 自动绑骨<br/>→ 背景 inpainting 补洞</small></div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;font-size:18px;color:var(--muted)">→</div>
+          <div class="pop" style="width:172px;flex-shrink:0">
+            <div style="padding:10px 12px">
+              <p style="font-size:10px;color:var(--wmut);margin-bottom:6px">拆层后 · 6 层 + 已绑骨</p>
+              <div class="lrow"><span class="lt" style="background:#151a30"></span><span class="ln" style="font-size:10px">头部</span><span class="bd">骨2</span></div>
+              <div class="lrow"><span class="lt" style="background:#131629"></span><span class="ln" style="font-size:10px">左臂 / 右臂</span><span class="bd">骨4</span></div>
+              <div class="lrow"><span class="lt" style="background:#101322"></span><span class="ln" style="font-size:10px">躯干</span><span class="bd">骨2</span></div>
+              <div class="lrow"><span class="lt" style="background:#0d101c"></span><span class="ln" style="font-size:10px">左腿 / 右腿</span><span class="bd">骨4</span></div>
+              <div class="lrow"><span class="lt g1"></span><span class="ln" style="font-size:10px">背景（已补全）</span></div>
+            </div>
+          </div>
+          <p class="caption" style="max-width:250px;margin-top:0">交互：点「AI 拆层」→ 进度提示（秒级）→ 图层列表就地替换为部位图层，全员自动绑骨小幅摇摆<b>即刻可动</b>；背景层主体已擦除补全。失败（检不到人物/姿态）→ 明确报错，回退手动拆层。这是差异化主叙事："AI 出草稿 + 人修"。</p>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <!-- ═══════════════ C 组件 ═══════════════ -->
+  <section class="flow-section">
+    <h2>三、关键组件特写</h2>
+    <p class="sec-desc">跨页面复用的组件单独放大，便于逐个定风格。</p>
+    <div class="screen-grid">
+
+      <article class="win-card component-card">
+        <p class="screen-label">C1 · 效果卡片<small>遮罩=一级概念的两种状态</small></p>
+        <div class="comp-wrap">
+          <div class="window" style="width:230px;box-shadow:0 6px 18px rgba(22,26,44,.14)"><div style="padding:8px 0 4px">
+            <div class="fxcard"><div class="fxh">水波纹<span class="tgl"></span></div>
+              <div class="maskrow"><span class="mt" style="background:#fff"></span><span class="mi"><b>作用区域</b><small>整个图层</small></span><span class="go">绘制 ›</span></div>
+              <div class="fxp"><div class="prow"><label>强度</label><div class="slider"><i style="width:50%"></i></div><span class="v">0.5</span></div></div></div>
+          </div></div>
+          <div class="window" style="width:230px;box-shadow:0 6px 18px rgba(22,26,44,.14)"><div style="padding:8px 0 4px">
+            <div class="fxcard"><div class="fxh">水波纹<span class="tgl"></span></div>
+              <div class="maskrow" style="border-color:var(--accent)"><span class="mt" style="background:linear-gradient(#222 55%, #fff 60%)"></span><span class="mi"><b>作用区域</b><small>局部 · 覆盖约 38%（海面）</small></span><span class="go">绘制 ›</span></div>
+              <div class="fxp"><div class="prow"><label>强度</label><div class="slider"><i style="width:50%"></i></div><span class="v">0.5</span></div></div></div>
+          </div></div>
+        </div>
+        <p class="caption">左=默认（整层生效，缩略图全白）；右=局部遮罩（缩略图直接显示遮罩形状——海面亮、天空黑）。用户一眼知道"这个效果作用在哪"，不再需要理解"遮罩"术语。</p>
+      </article>
+
+      <article class="win-card component-card">
+        <p class="screen-label">C2 · 弹出菜单</p>
+        <div class="comp-wrap">
+          <div class="pop" style="width:158px">
+            <p class="pcat">动画</p>
+            <div class="pi hl">水波纹</div><div class="pi">水流</div><div class="pi">水波</div><div class="pi">叶片摇晃</div><div class="pi">摇摆</div><div class="pi">震动</div><div class="pi">脉冲</div><div class="pi">云层运动</div><div class="pi">眼神游移</div><div class="pi">滚动</div>
+          </div>
+          <div class="pop" style="width:168px">
+            <div class="pi">♥ 收藏</div><div class="pi">🖥 设为壁纸</div><div class="pi">🎬 去做动效</div><div class="pi">📂 在访达中显示</div>
+          </div>
+          <div class="pop" style="width:190px">
+            <div class="pi"><b>保存工程</b></div><div class="pi">另存为…</div><div class="pi">从工程库载入 ▸</div><div style="border-top:1px solid var(--wline)"></div><div class="pi" style="color:var(--danger)">删除当前工程</div>
+          </div>
+        </div>
+        <p class="caption">左→右：添加效果菜单（按分类分组，加新效果自动出现在此）、壁纸卡右键菜单、工程管理菜单。</p>
+      </article>
+
+    </div>
+  </section>
+
+  <footer style="margin-top:64px;color:var(--muted);font-size:12px;border-top:1px solid var(--card-line);padding-top:18px">
+    v1 · 2026-07-07 · 本稿定布局/交互/功能编排；美术风格（配色/圆角/字体/质感）等你的修改稿。配套可操作行为演示见「原型-动效实验室面板-v1.html」（遮罩可试画、视差可试玩）。
+  </footer>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 1,
+  "comment": "实验室引导流程 · 选项→参数映射与推荐规则（规格 §5）。所有数值可调，改完重启生效。强度类数值都是 0–1 的「档位值」，最终由 MaterialCatalog 的双线标定（可见下限~安全上限）换算成像素，用户无法越过安全上限。",
+
+  "framing": {
+    "center": { "anchor": [0.5, 0.5] },
+    "start":  { "anchor": [0.0, 0.0] },
+    "end":    { "anchor": [1.0, 1.0] }
+  },
+
+  "layers": {
+    "split": { "personSplit": true, "tier": "whole" },
+    "whole": { "personSplit": false }
+  },
+
+  "feel": {
+    "calm": {
+      "materialStrength": 0.30, "materialSpeed": 0.35,
+      "atmosphereDensity": 0.40, "atmosphereSpeed": 0.25,
+      "personAmplitude": 0.7
+    },
+    "natural": {
+      "materialStrength": 0.55, "materialSpeed": 0.60,
+      "atmosphereDensity": 0.60, "atmosphereSpeed": 0.40,
+      "personAmplitude": 1.0
+    },
+    "lively": {
+      "materialStrength": 0.80, "materialSpeed": 0.85,
+      "atmosphereDensity": 0.80, "atmosphereSpeed": 0.60,
+      "personAmplitude": 1.25
+    }
+  },
+
+  "wind": {
+    "leftToRight": { "degrees": 10,  "swayFactor": 1.0 },
+    "rightToLeft": { "degrees": 170, "swayFactor": 1.0 },
+    "still":       { "degrees": 90,  "swayFactor": 0.4, "comment": "花瓣落叶竖直下落；树叶、布料幅度 ×0.4；云雾速度 ×0.5" , "atmosphereSpeedFactor": 0.5 }
+  },
+
+  "parallax": {
+    "off":    { "strength": 0.0 },
+    "subtle": { "strength": 0.25 },
+    "strong": { "strength": 0.55 },
+    "slotDepth": {
+      "comment": "每个固定层相对视差倍率：越大越靠近观众、跟鼠标动得越多",
+      "background": 1.0, "atmosphereBack": 1.2, "person": 1.6, "atmosphereFront": 2.0, "foreground": 2.4
+    }
+  },
+
+  "defaultRules": {
+    "framingFromFocalPoint": {
+      "comment": "metadata.composition.focalPoint 含 upper/left → start；含 lower/right → end；其余 center",
+      "start": ["upper", "left", "top"],
+      "end": ["lower", "right", "bottom"],
+      "fallback": "center"
+    },
+    "layersDefault": { "ifPersonMaskConfidenceAtLeast": 0.6, "then": "ok", "else": "whole" },
+    "feelFromEnergy": {
+      "very-low": "calm", "low": "calm", "low-medium": "calm",
+      "medium": "natural", "medium-high": "natural",
+      "high": "lively", "very-high": "lively",
+      "fallback": "natural"
+    },
+    "windDefault": { "value": "leftToRight" },
+    "atmosphereTopPick": { "checkFirstN": 1 },
+    "personFreeDefaults": { "comment": "默认只勾「AI 自动 + 免费」的项；付费项、需要用户动手的项永不默认勾选（默认路径不让用户干活、不花钱）", "checked": ["breathe", "shadowIfSolidBackground"] },
+    "parallaxFromDepth": {
+      "comment": "metadata.depth.openness",
+      "vast": "strong", "open": "strong", "medium": "subtle", "enclosed": "subtle",
+      "domainOverride": { "abstract": "off", "indoor": "subtle" },
+      "fallback": "subtle"
+    }
+  },
+
+  "templates": {
+    "comment": "开始页「选择风格快速开启」与工作台「风格」：感觉 / 风 / 景深 / 氛围的组合 + 可选的动手任务（guide）。needsPerson：没分出人物时只套感觉和氛围。tint 是卡片底色（上 → 下）",
+    "categories": ["风景", "人物", "氛围"],
+    "items": [
+      { "id": "lakeFlow",     "label": "湖光流动", "detail": "点一下水面，让它慢慢流",   "category": "风景", "icon": "water.waves",  "tint": ["#0E3B4F", "#3FA7B5"], "feel": "calm",    "wind": "leftToRight", "parallax": "subtle", "atmosphere": ["fog"],    "guide": "markMaterial" },
+      { "id": "cloudDrift",   "label": "云影移动", "detail": "点天上的云，让它飘起来",   "category": "风景", "icon": "cloud.sun",    "tint": ["#2A4A7A", "#9CC3E6"], "feel": "calm",    "wind": "leftToRight", "parallax": "strong", "atmosphere": ["clouds"], "guide": "markMaterial" },
+      { "id": "forestBreeze", "label": "林间微风", "detail": "点树冠，叶子随风摇",       "category": "风景", "icon": "tree",         "tint": ["#1E3A24", "#6FA36B"], "feel": "natural", "wind": "leftToRight", "parallax": "subtle", "atmosphere": ["leaves"], "guide": "markMaterial" },
+      { "id": "hairBreeze",   "label": "发丝微风", "detail": "刷几缕发梢，随风轻摆",     "category": "人物", "icon": "wind",         "tint": ["#2B2350", "#8A7BD6"], "feel": "natural", "wind": "leftToRight", "parallax": "subtle", "atmosphere": [],         "guide": "brushHair", "needsPerson": true },
+      { "id": "gentleGaze",   "label": "灵动眼神", "detail": "点两下眼睛，眼珠偶尔转动", "category": "人物", "icon": "eye",          "tint": ["#3A2030", "#C7809A"], "feel": "calm",    "wind": "still",       "parallax": "subtle", "atmosphere": [],         "guide": "markEyes",  "needsPerson": true },
+      { "id": "sakura",       "label": "樱花飘落", "detail": "满屏花瓣轻轻飘落",         "category": "氛围", "icon": "camera.macro", "tint": ["#4A1E35", "#E89BB5"], "feel": "natural", "wind": "rightToLeft", "parallax": "subtle", "atmosphere": ["petals"] },
+      { "id": "morningMist",  "label": "晨雾",     "detail": "低处薄雾缓缓流动",         "category": "氛围", "icon": "cloud.fog",    "tint": ["#2C3440", "#A9B4C2"], "feel": "calm",    "wind": "leftToRight", "parallax": "subtle", "atmosphere": ["fog"] },
+      { "id": "autumn",       "label": "秋叶",     "detail": "落叶随风打旋",             "category": "氛围", "icon": "leaf",         "tint": ["#4A2A10", "#D98C3A"], "feel": "lively",  "wind": "leftToRight", "parallax": "subtle", "atmosphere": ["leaves"] }
+    ]
+  },
+
+  "domains": {
+    "comment": "五域判定沿用《模板体系规格》路由条件；这里只放引导流程要用的上限与禁用项",
+    "person":   { "strengthCap": 1.0, "realisticPersonFactor": 0.6 },
+    "outdoor":  { "strengthCap": 1.0 },
+    "object":   { "strengthCap": 1.0, "disabledMaterials": [] },
+    "indoor":   { "strengthCap": 0.8, "disabledAtmosphere": ["clouds"] },
+    "abstract": { "strengthCap": 1.0, "disabledMaterials": ["water", "foliage", "cloth"], "skipSteps": ["layers", "regions", "person"] }
+  },
+
+  "materials": {
+    "comment": "用户选区的检查阈值（guide markMaterial 的 coverageTooBig / coverageTooSmall）。超过 coverageMax 时教练提示，用户仍坚持则强度自动降到 safeStrength",
+    "water":   { "label": "水面",       "coverageMin": 0.01,  "coverageMax": 0.50, "safeStrength": 0.30 },
+    "foliage": { "label": "树叶 / 草",  "coverageMin": 0.01,  "coverageMax": 0.45, "safeStrength": 0.30 },
+    "cloth":   { "label": "布料",       "coverageMin": 0.005, "coverageMax": 0.15, "safeStrength": 0.25 },
+    "light":   { "label": "灯光 / 星星","coverageMin": 0.002, "coverageMax": 0.30, "safeStrength": 0.30 },
+    "flow":    { "label": "流水",       "coverageMin": 0.005, "coverageMax": 0.40, "safeStrength": 0.30 },
+    "sky":     { "label": "云",         "coverageMin": 0.01,  "coverageMax": 0.45, "safeStrength": 0.30 }
+  },
+
+  "materialGuess": {
+    "comment": "用户点选区域后，本地猜它是什么材质，只用来预选「这是什么？」的按钮，用户一点就能改。全部本地计算、免费。按顺序匹配，第一条命中即预选；都不中则不预选。hue 0–360，其余 0–1，y 为区域重心（0 顶 1 底）。可用条件：lumaAbove / coverageBelow / surroundLumaBelow / hueRange / saturationAbove / saturationBelow / centerYAbove / centerYBelow / insideOrNearPerson",
+    "rules": [
+      { "material": "light",   "if": { "lumaAbove": 0.75, "coverageBelow": 0.05, "surroundLumaBelow": 0.35 } },
+      { "material": "sky",     "if": { "lumaAbove": 0.72, "centerYBelow": 0.45, "saturationBelow": 0.3 }, "note": "M5：画面上部、亮、偏白 → 原图里的云" },
+      { "material": "water",   "if": { "hueRange": [170, 250], "saturationAbove": 0.12, "centerYAbove": 0.45 } },
+      { "material": "water",   "if": { "lumaAbove": 0.62, "saturationBelow": 0.25, "centerYAbove": 0.5 }, "note": "水彩 / 浅色画风的水偏青绿，靠「亮、淡、在下半部」区分于树叶草地（2026-11-19 自测田园小溪：色相 143° 饱和 0.16 亮度 0.70）" },
+      { "material": "foliage", "if": { "hueRange": [60, 170], "saturationAbove": 0.15 } },
+      { "material": "cloth",   "if": { "insideOrNearPerson": true } }
+    ]
+  },
+
+  "regionTools": {
+    "wandTolerance": 0.16,
+    "brushRadius": 0.025,
+    "featherPx": 6
+  },
+
+  "rig": {
+    "comment": "骨骼：先试 Vision 姿态；置信度不够（动漫人物常见）就转用户点 4 个点（guide markRig），免费",
+    "visionMinConfidence": 0.5,
+    "fallbackGuide": "markRig"
+  },
+
+  "atmosphere": {
+    "comment": "推荐规则从 LabController.analyzeBackground 迁出。isBrightAndFlat = 平均亮度 > 0.55 且平均饱和度 < 0.35",
+    "brightFlat": { "lumaAbove": 0.55, "saturationBelow": 0.35 },
+    "kinds": {
+      "clouds": { "label": "浮云", "defaultRegion": [0, 0.02, 1, 0.36], "inFront": false,
+                  "recommendIfKeywords": ["天空", "星空", "海", "山", "雪"], "recommendForSolid": true, "blockedIfBrightFlat": true },
+      "fog":    { "label": "薄雾", "defaultRegion": [0, 0.42, 1, 0.22], "inFront": false,
+                  "recommendAlways": true, "blockedIfBrightFlat": true },
+      "petals": { "label": "花瓣", "defaultRegion": [0, 0, 1, 1], "inFront": true,
+                  "recommendAlways": true },
+      "leaves": { "label": "落叶", "defaultRegion": [0, 0, 1, 1], "inFront": true,
+                  "recommendIfBrightFlat": true, "recommendIfKeywords": ["森林", "秋", "树"] }
+    },
+    "orderPreference": ["clouds", "fog", "petals", "leaves"]
+  },
+
+  "person": {
+    "comment": "人物行为。rhythm 来自 v3 规格 §7.2（对标 Elisa）。performer：ai = 自动；user = 勾选后进入 guide 引导任务，用户点几下完成，免费；aiPaid = AI 付费生成，开启前弹确认，失败不重复扣费。routes 表示同一行为有两条路，默认走第一条（免费），第二条作为可选升级。",
+    "behaviors": {
+      "breathe": {
+        "label": "呼吸", "detail": "身体轻轻起伏", "performer": "ai", "cost": null,
+        "needsRig": true,
+        "rhythm": { "periodSec": 12, "easing": "cosine", "maxDegreesPerBone": 2, "chestDegrees": 6, "translation": 0 }
+      },
+      "shadow": {
+        "label": "人物投影", "detail": "让人物更立体", "performer": "ai", "cost": null,
+        "params": { "gray": 0.21, "alpha": 0.8, "offset": [0.006, -0.004], "scale": 1.02 },
+        "defaultOnIf": "solidBackground"
+      },
+      "blink": {
+        "label": "眨眼", "detail": "大约 10 秒眨一次", "performer": "aiPaid", "cost": { "yuan": 0.13, "note": "每张壁纸一次" },
+        "why": "闭眼的样子用户画不了，本地方法实测不可用（v3 §7）",
+        "editPrompt": "让画面中的人物轻轻闭上眼睛，其他所有内容（发型、刘海、表情以外的部分、背景、构图、画风）保持完全不变。",
+        "rhythm": { "intervalSec": 10, "jitterSec": 1.5, "closeSec": 0.33 }
+      },
+      "eyes": {
+        "label": "眼神灵动", "detail": "眼珠偶尔轻轻转动 · 需要你点两下眼睛", "performer": "user", "cost": null,
+        "guide": "markEyes",
+        "why": "本地人脸检测在动漫脸上 0 命中（v3 实测），用户点两下又准又免费",
+        "rhythm": { "periodSec": 7, "maxPx": 1.5, "noise": 0.4 }
+      },
+      "hair": {
+        "label": "头发飘动", "detail": "发梢随风轻摆", "cost": null,
+        "routes": [
+          { "id": "brush", "performer": "user", "label": "自己刷几缕（免费，约 30 秒）", "guide": "brushHair", "cost": null },
+          { "id": "fineSplit", "performer": "aiPaid", "label": "AI 精细分层（效果更好）", "cost": { "yuan": 0.52, "note": "4 次改图，眨眼另算" } }
+        ],
+        "why": "WE 成熟作品的头发全靠「遮罩 + 着色器」，刷出发梢区域就够；AI 分层贵，作为升级",
+        "rhythm": { "zones": [1, 4], "maxPx": 6, "speed": [2, 5], "followDelaySec": 0.4, "note": "单图层免费路线按像素封顶（原图像素，2560 宽折算）；WE waterwaves strength 0.06–0.20 是分层后的独立头发层用的，单图层照搬会把头发拖进皮肤（2026-11-19 实测）" }
+      },
+      "accessory": {
+        "label": "饰品摆动", "detail": "耳坠、发带、挂件 · 需要你点两下", "cost": null,
+        "routes": [
+          { "id": "tap", "performer": "user", "label": "点一下饰品和挂点（免费）", "guide": "markAccessory", "cost": null },
+          { "id": "fineSplit", "performer": "aiPaid", "label": "AI 精细分层（效果更好）", "cost": { "yuan": 0.52, "note": "4 次改图，眨眼另算" } }
+        ],
+        "rhythm": { "periodSec": 5, "tipDegrees": [4, 9, 13], "maxPx": 8, "note": "单图层按尖端像素位移封顶，取角度与像素上限中较小的（2026-11-19 实测）" }
+      }
+    },
+    "fineTierSharedCost": "hair 与 accessory 的 fineSplit 共用同一次精细分层，两项都选只收一次",
+    "fineSplit": {
+      "comment": "AI 精细分层（规格「AI 精细分层」节，v3 §7.1 标准档、v7/v8 实测）。输入 = 透明人物按原位置贴在原图尺寸的纯绿画布上；4 次改图并发；不拆手臂和躯干",
+      "perCallYuan": 0.13,
+      "prompts": {
+        "backHair": "这是一张纯绿色背景的人物图。把人物的脸、身体、衣服、手和前面的头发全部去掉，涂成同样的纯绿色，只留下整头头发悬在原来的位置；被挡住的后面的头发要完整补画出来。不要改变头发的位置、大小和画风。",
+        "body": "这是一张纯绿色背景的人物图。把所有头发和整个头部（脸、耳朵）去掉，涂成同样的纯绿色，只保留脖子以下的身体和衣服；被头发挡住的衣领、肩膀要补画完整。不要改变身体的位置、大小、姿势和画风。",
+        "face": "这是一张纯绿色背景的人物图。只保留人物的脸、耳朵和脖子，像光头一样不要任何头发；被头发挡住的额头、耳朵要补画完整；其余全部涂成同样的纯绿色。不要改变脸的位置、大小、角度和画风。",
+        "frontHair": "这是一张纯绿色背景的人物图。只保留人物前面的头发（刘海、垂在脸两侧和身前的头发），其余所有内容（脸、眼睛、皮肤、身体、衣服、后面的头发）全部涂成同样的纯绿色。不要改变头发的位置、大小和画风。"
+      },
+      "qcMaxColorDiff": 30,
+      "qcMaxFaceDiff": 30,
+      "ownMatchDiff": 40,
+      "maxStrands": 5,
+      "sway": {
+        "comment": "幅度（原图像素，2560 宽折算）/ 相位差（弧度）/ 曲率（越往下摆越大的指数），沿用 v8 实测",
+        "backHair": [20, 0.0, 1.5],
+        "side": [14, 0.4, 1.4],
+        "bang": [5, 0.2, 1.2]
+      }
+    },
+    "phaseJitter": { "comment": "同类部件起播相位错开、速度微调，防机械感", "startPhaseRange": [0.8, 0.91], "speedJitter": 0.01 },
+    "budgetCapYuan": 2.0,
+    "animationFriendlyPrompt": "人物要适合做成动态壁纸：完整入画、不被前景遮挡；有可以随风摆动的部件，比如分缕的长发、发带、耳坠、宽袖、披风或飘带；人物与背景边界清楚"
+  }
+}

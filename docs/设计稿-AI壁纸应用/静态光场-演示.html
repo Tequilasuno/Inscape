@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>静态光场 UI 语言 — 零持续渲染的炫酷</title>
+<style>
+:root {
+  --violet: #9281f7;
+  --violet-glow: #baa7ff;
+  --text: #f0f0f0;
+  --muted: #a1a4a5;
+  --hairline: #292d30;
+}
+* { margin: 0; box-sizing: border-box; }
+body {
+  background: #000;
+  color: var(--text);
+  font: 14px/1.5 -apple-system, "PingFang SC", sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── 技法1：烘焙光场（纯 CSS 渐变，一次合成零开销）──
+   全局约定光源 = 左上太阳。三层：太阳光晕 / 地平线光带 / 右下反光 */
+.lightfield {
+  position: fixed; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 60% 40% at 12% -8%, rgba(255,255,255,.07), transparent 65%),
+    linear-gradient(115deg, transparent 42%, rgba(255,255,255,.028) 50%, transparent 58%),
+    radial-gradient(ellipse 55% 30% at 85% 102%, rgba(146,129,247,.05), transparent 70%);
+}
+
+/* ── 技法2：噪点颗粒（静态 SVG 纹理层，"丝绒"的来源）── */
+.grain {
+  position: fixed; inset: 0; pointer-events: none; opacity: .35;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.page { position: relative; max-width: 980px; margin: 0 auto; padding: 72px 32px; }
+
+/* ── 技法3：衬线 hero 时刻（全应用仅一两处，印刷感）── */
+h1 {
+  font: 400 54px/1.1 "New York", ui-serif, "Songti SC", serif;
+  letter-spacing: -.01em;
+  background: linear-gradient(180deg, #fff 55%, #9a9da3);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 10px;
+}
+.sub { color: var(--muted); font-size: 15px; margin-bottom: 48px; }
+.sub code { color: var(--violet); font-family: ui-monospace, monospace; font-size: 13px; }
+
+/* ── 技法4：承光描边卡片（左上受光的渐变发丝线 = "UI 承光模块"零成本版）── */
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.card {
+  position: relative; border-radius: 16px; padding: 22px;
+  background:
+    linear-gradient(#000, #000) padding-box,
+    linear-gradient(135deg, rgba(255,255,255,.28), rgba(255,255,255,.05) 40%, rgba(255,255,255,.03)) border-box;
+  border: 1px solid transparent;
+  overflow: hidden;
+}
+.card h3 { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.card p { color: var(--muted); font-size: 12.5px; }
+.card .tag { color: var(--violet); font: 11px ui-monospace, monospace; }
+
+/* ── 技法5：hover 光泽扫过（事件驱动，闲置零开销）── */
+.card::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.055) 50%, transparent 60%);
+  transform: translateX(-120%);
+  transition: transform .5s cubic-bezier(.16,1,.3,1);
+  pointer-events: none;
+}
+.card:hover::after { transform: translateX(120%); }
+.card:hover { border-image: linear-gradient(135deg, rgba(255,255,255,.5), rgba(255,255,255,.1)) 1; }
+
+/* ── 技法6：氛围底（当前壁纸模糊后的色斑，内容即装饰；此处用渐变模拟）── */
+.ambient-card {
+  grid-column: span 3; border-radius: 16px; padding: 26px;
+  position: relative; overflow: hidden;
+  border: 1px solid var(--hairline);
+}
+.ambient-card .wall {
+  position: absolute; inset: -40px; filter: blur(52px) saturate(1.2) brightness(.5);
+  background:
+    radial-gradient(circle at 25% 40%, #2b4a8f, transparent 55%),
+    radial-gradient(circle at 70% 30%, #6b3fa0, transparent 50%),
+    radial-gradient(circle at 55% 80%, #1d6b5c, transparent 55%),
+    #05060a;
+}
+.ambient-card .inner { position: relative; }
+.ambient-card h3 { font-size: 15px; margin-bottom: 4px; }
+.ambient-card p { color: rgba(240,240,240,.65); font-size: 12.5px; }
+
+/* ── 技法7：一次性入场（载入时各元素 fade+slide 一次，之后完全静止）── */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+.page > *, .card { animation: rise .6s cubic-bezier(.16,1,.3,1) backwards; }
+.card:nth-child(1) { animation-delay: .08s; }
+.card:nth-child(2) { animation-delay: .16s; }
+.card:nth-child(3) { animation-delay: .24s; }
+.ambient-card { animation-delay: .32s; }
+
+.note { margin-top: 40px; color: #6e727a; font-size: 12px; }
+.note b { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="lightfield"></div>
+<div class="grain"></div>
+
+<div class="page">
+  <h1>静态光场</h1>
+  <p class="sub">零持续渲染的炫酷 · 全局光源约定 = 左上太阳 · 唯一彩色 <code>#9281f7</code> 只做识别符</p>
+
+  <div class="grid">
+    <div class="card">
+      <span class="tag">lit-border</span>
+      <h3>承光描边</h3>
+      <p>发丝线在受光侧（左上）更亮——所有卡片共享同一个太阳方向，页面就有了统一光场。悬停试试：光泽会扫过。</p>
+    </div>
+    <div class="card">
+      <span class="tag">baked-light</span>
+      <h3>烘焙光带</h3>
+      <p>背景的光晕和斜向光带是纯 CSS 渐变——Resend 页面下方那道光的零成本等价物，合成一次永久静止。</p>
+    </div>
+    <div class="card">
+      <span class="tag">grain</span>
+      <h3>噪点颗粒</h3>
+      <p>3% 透明度的静态噪点让纯黑有了纤维质地——「黑丝绒」的丝绒就是它，一张 160px 平铺纹理。</p>
+    </div>
+
+    <div class="ambient-card">
+      <div class="wall"></div>
+      <div class="inner">
+        <h3>氛围底 · 内容即装饰</h3>
+        <p>当前壁纸模糊 52px 压暗后作面板底色——应用最炫的美术永远是用户自己的壁纸，且每个人看到的都不一样。模糊处理一次缓存，零持续开销。</p>
+      </div>
+    </div>
+  </div>
+
+  <p class="note"><b>性能账</b>：以上全部为静态层，合成一次后 GPU 闲置；仅有的两处动效（入场 0.6s、hover 光泽 0.5s）都是事件驱动，无常驻帧循环。对照：SceneKit 魔方 30fps 常驻渲染。</p>
+</div>
+</body>
+</html>
